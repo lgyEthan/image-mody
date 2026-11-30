@@ -185,3 +185,7 @@ python scripts/build.py
 로딩 성능은 `python scripts/benchmark_loading.py sample.png --count 1000`으로 재현할 수 있습니다. 같은 파일의 하드링크를 사용하므로 파일시스템 캐시가 적용된 메타데이터·GUI 처리 성능을 측정합니다. 네트워크/클라우드 파일의 다운로드 속도 측정은 아닙니다.
 
 공개 전 검사에서는 추적 파일·Git 기록·실행 파일의 개인 홈 경로와 자격 증명을 확인합니다. 작성자명과 공증 인증서의 공개 명의는 허용합니다. 보고서에 탐지된 비밀 값 자체를 출력하지 않습니다.
+
+## 기여
+
+[Codex](https://github.com/codex)는 Pictumi의 이미지 편집·압축 기능 구현, 테스트, Mac·Windows 배포 준비에 기여했습니다.
