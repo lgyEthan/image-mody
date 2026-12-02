@@ -36,7 +36,7 @@ def atomic_output(folder: Path, stem: str, extension: str, data: bytes) -> Path:
     temp = None
     try:
         with tempfile.NamedTemporaryFile(
-            prefix=".pictumi-", suffix=".tmp", dir=folder, delete=False
+            prefix=".image-mody-", suffix=".tmp", dir=folder, delete=False
         ) as stream:
             temp = Path(stream.name)
             stream.write(data)

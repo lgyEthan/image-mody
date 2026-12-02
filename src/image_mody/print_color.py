@@ -218,11 +218,11 @@ def convert_pdf_colors(pdf, rev, choice):
             if ann.get("/Subtype") != p.Name.Link or any(k in ann for k in ("/AP", "/C", "/IC")):
                 color_limit("색상 또는 모양이 지정된 주석")
         spaces = p.Dictionary(resources.get("/ColorSpace", p.Dictionary()))
-        destination_name = p.Name.PictumiPrintICC
+        destination_name = p.Name.ImageModyPrintICC
         index = 1
         while destination_name in spaces:
             index += 1
-            destination_name = p.Name(f"/PictumiPrintICC{index}")
+            destination_name = p.Name(f"/ImageModyPrintICC{index}")
         result = []
         states = []
 

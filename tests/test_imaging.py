@@ -7,9 +7,9 @@ from threading import Event
 import pytest
 from PIL import Image, JpegImagePlugin
 
-from pictumi.imaging import compress_image, probe
-from pictumi.models import Cancelled, CompressionError, Settings
-from pictumi.service import save_asset
+from image_mody.imaging import compress_image, probe
+from image_mody.models import Cancelled, CompressionError, Settings
+from image_mody.service import save_asset
 
 
 @pytest.mark.parametrize(
@@ -27,7 +27,7 @@ from pictumi.service import save_asset
 def test_supported_formats(photo, tmp_path, fmt, extension):
     path = tmp_path / f"input{extension}"
     if fmt == "HEIF":
-        fixture = Path(__file__).resolve().parents[1] / "src/pictumi/assets/selftest.heic"
+        fixture = Path(__file__).resolve().parents[1] / "src/image_mody/assets/selftest.heic"
         path.write_bytes(fixture.read_bytes())
     else:
         photo.save(path, format=fmt)

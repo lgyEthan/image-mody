@@ -3,8 +3,8 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pictumi"
-version = "0.1.8"
+name = "image-mody"
+version = "1.0.0"
 description = "Offline image and PDF compression with a measurable resolution budget"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -23,16 +23,16 @@ dependencies = [
 dev = ["pytest==9.1.1", "ruff==0.17.1", "pyinstaller==6.22.3"]
 
 [project.gui-scripts]
-pictumi = "pictumi.app:main"
+image-mody = "image_mody.app:main"
 
 [project.scripts]
-pictumi-cli = "pictumi.cli:main"
+image-mody-cli = "image_mody.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-pictumi = ["assets/*.svg", "assets/*.heic", "assets/*.txt"]
+image_mody = ["assets/*.svg", "assets/*.heic", "assets/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

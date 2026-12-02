@@ -7,11 +7,11 @@ import pikepdf
 import pytest
 from PIL import Image, ImageChops
 
-from pictumi.edits import ImageEdits, Mosaic, apply_edits, edited_size, source_point
-from pictumi.imaging import compress_image, load_image, preview_source, probe
-from pictumi.models import Settings, TrialCache, source_fingerprints
-from pictumi.pdf import merge_pdf
-from pictumi.service import save_asset
+from image_mody.edits import ImageEdits, Mosaic, apply_edits, edited_size, source_point
+from image_mody.imaging import compress_image, load_image, preview_source, probe
+from image_mody.models import Settings, TrialCache, source_fingerprints
+from image_mody.pdf import merge_pdf
+from image_mody.service import save_asset
 
 
 @pytest.mark.parametrize("turns", range(4))

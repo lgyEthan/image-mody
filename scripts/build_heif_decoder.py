@@ -134,10 +134,10 @@ def main():
 """
         setup.write_text(content[:start] + replacement + content[end:])
     (source / "LICENSES_bundled.txt").write_text(
-        "Pictumi decoder-only build of pillow-heif 1.8.1 (BSD-3-Clause).\n"
+        "Image Mody decoder-only build of pillow-heif 1.8.1 (BSD-3-Clause).\n"
         "Dynamic libraries: libheif 1.23.6 and libde265 1.1.3 (LGPL-3.0-or-later).\n"
         "No x265, x264, or other HEVC encoder is included.\n"
-        "Complete sources, license texts and build instructions accompany Pictumi.\n"
+        "Complete sources, license texts and build instructions accompany Image Mody.\n"
     )
     wheels = work / "wheels"
     repaired = work / "repaired"

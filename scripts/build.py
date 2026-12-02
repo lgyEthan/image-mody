@@ -50,7 +50,7 @@ def main() -> None:
     codecs = pillow_heif.libheif_info()
     if any(name in str(codecs["encoders"]).lower() for name in ("x265", "x264")):
         raise RuntimeError("Run scripts/build_heif_decoder.py before packaging: GPL encoders found")
-    from pictumi import __version__
+    from image_mody import __version__
 
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
         "version"
@@ -60,9 +60,9 @@ def main() -> None:
     licenses = ROOT / "build" / "third-party-licenses"
     collect_licenses(licenses)
     env = dict(os.environ)
-    env.pop("PICTUMI_CODESIGN_IDENTITY", None)
+    env.pop("IMAGE_MODY_CODESIGN_IDENTITY", None)
     if identity:
-        env["PICTUMI_CODESIGN_IDENTITY"] = identity
+        env["IMAGE_MODY_CODESIGN_IDENTITY"] = identity
     env["PYINSTALLER_CONFIG_DIR"] = str(ROOT / "build" / "pyinstaller-cache")
     command = [
         sys.executable,
@@ -71,15 +71,15 @@ def main() -> None:
         "PyInstaller",
         "--noconfirm",
         "--clean",
-        str(ROOT / "packaging" / "Pictumi.spec"),
+        str(ROOT / "packaging" / "ImageMody.spec"),
     ]
     from PySide6.QtWidgets import QApplication
 
-    from pictumi.app import app_icon
+    from image_mody.app import app_icon
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance() or QApplication([])
-    app.setApplicationName("Pictumi build")
+    app.setApplicationName("Image Mody build")
     icon = ROOT / "build" / "app-icon.png"
     app_icon().pixmap(1024, 1024).save(str(icon))
     subprocess.run(command, check=True, env=env)
@@ -87,21 +87,26 @@ def main() -> None:
         ROOT
         / "dist"
         / (
-            "Pictumi.app/Contents/MacOS/Pictumi"
+            "Image Mody.app/Contents/MacOS/Image Mody"
             if sys.platform == "darwin"
-            else "Pictumi/Pictumi.exe"
+            else "Image Mody/Image Mody.exe"
             if sys.platform == "win32"
-            else "Pictumi/Pictumi"
+            else "Image Mody/Image Mody"
         )
     )
     if sys.platform == "darwin":
         with (binary.parent.parent / "Info.plist").open("rb") as file:
             metadata = plistlib.load(file)
-        if (
-            metadata.get("CFBundleShortVersionString") != version
-            or metadata.get("CFBundleVersion") != version
-        ):
-            raise RuntimeError("Mac bundle version does not match the application")
+        expected = {
+            "CFBundleName": "Image Mody",
+            "CFBundleDisplayName": "Image Mody",
+            "CFBundleExecutable": binary.name,
+            "CFBundleIdentifier": "com.lgyethan.imagemody",
+            "CFBundleShortVersionString": version,
+            "CFBundleVersion": version,
+        }
+        if any(metadata.get(key) != value for key, value in expected.items()):
+            raise RuntimeError("Mac bundle name, identifier, or version does not match the app")
         subprocess.run(
             ["codesign", "--verify", "--deep", "--strict", str(binary.parent.parent.parent)],
             check=True,
@@ -159,7 +164,7 @@ def main() -> None:
     machine = {"AMD64": "x64", "x86_64": "Intel" if sys.platform == "darwin" else "x64"}.get(
         platform.machine(), platform.machine()
     )
-    name = f"Pictumi-v{version}-{system}-{machine}"
+    name = f"Image-Mody-v{version}-{system}-{machine}"
     if identity:
         # A valid signature alone is not Apple notarization.
         name += "-signed"
@@ -171,13 +176,13 @@ def main() -> None:
                 "-k",
                 "--sequesterRsrc",
                 "--keepParent",
-                "dist/Pictumi.app",
+                "dist/Image Mody.app",
                 f"dist/{name}.zip",
             ],
             check=True,
         )
     else:
-        shutil.make_archive(str(ROOT / "dist" / name), "zip", ROOT / "dist", "Pictumi")
+        shutil.make_archive(str(ROOT / "dist" / name), "zip", ROOT / "dist", "Image Mody")
     archive = ROOT / "dist" / f"{name}.zip"
     with archive.open("rb") as file:
         checksum = hashlib.file_digest(file, "sha256").hexdigest()

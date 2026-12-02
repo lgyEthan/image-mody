@@ -11,14 +11,14 @@ root = Path(SPECPATH).parent
 version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 icon = str(root / "build" / "app-icon.png")
 datas = [
-    (str(root / "src" / "pictumi" / "assets"), "pictumi/assets"),
+    (str(root / "src" / "image_mody" / "assets"), "image_mody/assets"),
     (str(root / "build" / "third-party-licenses"), "third-party-licenses"),
 ]
 datas += copy_metadata("pikepdf")
 binaries = []
 if sys.platform == "win32":
     [lcms] = (root / "build" / "heif-decoder" / "prefix" / "bin").glob("*lcms*.dll")
-    binaries.append((str(lcms), "pictumi"))
+    binaries.append((str(lcms), "image_mody"))
 hiddenimports = ["pyjpegli", "oxipng"] + collect_submodules("PIL")
 for package in ("pillow_heif", "pypdfium2", "pypdfium2_raw"):
     package_data, package_binaries, package_imports = collect_all(package)
@@ -48,11 +48,11 @@ if sys.platform == "win32":
                         "040904B0",
                         [
                             StringStruct("CompanyName", "lgyEthan"),
-                            StringStruct("FileDescription", "Pictumi"),
+                            StringStruct("FileDescription", "Image Mody"),
                             StringStruct("FileVersion", version),
-                            StringStruct("InternalName", "Pictumi"),
-                            StringStruct("OriginalFilename", "Pictumi.exe"),
-                            StringStruct("ProductName", "Pictumi"),
+                            StringStruct("InternalName", "Image Mody"),
+                            StringStruct("OriginalFilename", "Image Mody.exe"),
+                            StringStruct("ProductName", "Image Mody"),
                             StringStruct("ProductVersion", version),
                         ],
                     )
@@ -79,21 +79,21 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="Pictumi",
+    name="Image Mody",
     console=False,
     icon=icon,
     version=windows_version,
     codesign_identity=(
-        os.environ.get("PICTUMI_CODESIGN_IDENTITY") if sys.platform == "darwin" else None
+        os.environ.get("IMAGE_MODY_CODESIGN_IDENTITY") if sys.platform == "darwin" else None
     ),
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="Pictumi")
+coll = COLLECT(exe, a.binaries, a.datas, name="Image Mody")
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,
-        name="Pictumi.app",
+        name="Image Mody.app",
         icon=icon,
-        bundle_identifier="com.lgyethan.pictumi",
+        bundle_identifier="com.lgyethan.imagemody",
         version=version,
         info_plist={"CFBundleVersion": version, "LSMinimumSystemVersion": "15.0"},
     )

@@ -1,6 +1,6 @@
-Pictumi artwork and test image
+Image Mody artwork and test image
 
-app-icon.svg: original vector drawing created for Pictumi. It depicts a photo
+app-icon.svg: original vector drawing created for Image Mody. It depicts a photo
 inside two crop corners. No Apple, Instagram, or other third-party icon assets
 were copied. check.svg and chevron.svg are simple original geometric controls.
 

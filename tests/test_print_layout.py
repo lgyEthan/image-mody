@@ -5,13 +5,13 @@ import pikepdf as p
 import pytest
 from PIL import Image, ImageChops, ImageCms
 
-from pictumi.imaging import probe
-from pictumi.models import CompressionError
-from pictumi.paper import PT_PER_MM, PageGeometry, Paper
-from pictumi.pdf import render_preview
-from pictumi.print_color import SRGB, ColorChoice
-from pictumi.print_pdf import layout_pdf
-from pictumi.service import save_print
+from image_mody.imaging import probe
+from image_mody.models import CompressionError
+from image_mody.paper import PT_PER_MM, PageGeometry, Paper
+from image_mody.pdf import render_preview
+from image_mody.print_color import SRGB, ColorChoice
+from image_mody.print_pdf import layout_pdf
+from image_mody.service import save_print
 
 
 def document(pdf, stream=False):
@@ -221,7 +221,7 @@ def test_unsafe_layout_never_publishes_partial_pdf(tmp_path, feature):
             path,
             encryption=p.Encryption(owner="owner", user="") if feature == "encrypted" else False,
         )
-    from pictumi.models import Asset
+    from image_mody.models import Asset
 
     with pytest.raises(CompressionError):
         save_print(Asset(path, "PDF", path.stat().st_size), Paper(841, 1189), tmp_path / "output")
@@ -296,7 +296,7 @@ def test_pdf_color_changes_paint_and_preserves_text_paths_and_pixels(pdf_file):
         image = page.Resources.XObject.Im0
         assert (image.Width, image.Height) == (720, 480)
         assert image.ColorSpace[1].read_bytes() == SRGB
-        assert page.Resources.ColorSpace.PictumiPrintICC[1].read_bytes() == SRGB
+        assert page.Resources.ColorSpace.ImageModyPrintICC[1].read_bytes() == SRGB
 
 
 def test_cmyk_matches_independent_lcms_reference_when_system_press_icc_available(tmp_path):

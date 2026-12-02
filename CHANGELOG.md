@@ -1,5 +1,10 @@
 # 변경 기록
 
+## 1.0.0 — 2026-12-02
+
+- Pictumi의 새 이름은 Image Mody입니다. GitHub 저장소와 앱 이름을 함께 변경했습니다.
+- macOS에서는 `Image Mody.app`, Windows x64에서는 `Image Mody.exe`를 실행합니다. 명령줄 도구 이름은 `image-mody-cli`입니다.
+
 ## 0.1.8 — 2026-12-02
 
 - 사진과 PDF의 현재 인쇄 치수 확인, A0–A6·사진·사용자 용지, 비율 고정 크기 조절과 드래그 배치를 추가했습니다.

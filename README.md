@@ -1,4 +1,4 @@
-<h1 align="center">Pictumi</h1>
+<h1 align="center">Image Mody</h1>
 
 <p align="center">
   <strong>Compress images and PDFs on Mac and Windows.</strong><br>
@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lgyEthan/pictumi/releases/latest"><strong>Download for Mac or Windows</strong></a><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/latest"><strong>Download for Mac or Windows</strong></a><br>
   macOS 15 or later · Apple silicon and Intel · Windows x64
 </p>
 
 <p align="center">
-  <img src="docs/pictumi-preview.png" width="800" alt="Pictumi's Korean interface showing a batch of images, a file size limit, and a side-by-side preview.">
+  <img src="docs/image-mody-preview.png" width="800" alt="Image Mody's Korean interface showing a batch of images, a file size limit, and a side-by-side preview.">
 </p>
 
 <p align="center">
@@ -24,24 +24,28 @@
 
 ## Install
 
-Open the [latest release](https://github.com/lgyEthan/pictumi/releases/latest), pick a ZIP under **Assets**, and extract it. The app comes with everything it needs to run.
+Open the [latest release](https://github.com/lgyEthan/image-mody/releases/latest), pick a ZIP under **Assets**, and extract it. The app comes with everything it needs to run.
 
 | Platform | ZIP filename ends in | Open |
 | --- | --- | --- |
-| Mac with Apple silicon | `macOS-arm64-notarized.zip` | `Pictumi.app` |
-| Mac with Intel | `macOS-Intel-notarized.zip` | `Pictumi.app` |
-| Windows x64 | `Windows-x64.zip` | `Pictumi/Pictumi.exe` |
+| Mac with Apple silicon | `macOS-arm64-notarized.zip` | `Image Mody.app` |
+| Mac with Intel | `macOS-Intel-notarized.zip` | `Image Mody.app` |
+| Windows x64 | `Windows-x64.zip` | `Image Mody/Image Mody.exe` |
 
-The Mac downloads are Developer ID signed and Apple notarized. The Windows build is unsigned. Keep the extracted Windows folder together when moving the app.
+The Mac downloads are signed with Developer ID and notarized by Apple. On Windows, keep the extracted folder together when moving the app. The Windows executable is unsigned. To verify that GitHub Actions built your ZIP from this repository, run this command in the download folder with GitHub CLI installed.
+
+```sh
+gh attestation verify Image-Mody-v1.0.0-Windows-x64.zip --repo lgyEthan/image-mody
+```
 
 The app currently uses Korean labels. The steps below show the labels to look for.
 
 ## Compress files
 
 1. Drop in your files or use **파일 추가** (Add files) or **폴더 추가** (Add folder). Common inputs include JPEG, PNG, HEIC, TIFF, BMP, WebP, AVIF, and PDF.
-2. Choose **파일 압축** (Compress files). Use **DPI 지정** to change resolution while keeping the print size, or **최대 파일 크기** to set a size limit for each output. In size-limit mode, Pictumi adjusts quality and resolution together.
+2. Choose **파일 압축** (Compress files). Use **DPI 지정** to change resolution while keeping the print size, or **최대 파일 크기** to set a size limit for each output. In size-limit mode, Image Mody adjusts quality and resolution together.
 3. Select a file to see an estimate. Click **결과 확인** (Check result) to run a trial compression and see the actual size and DPI before saving.
-4. Choose an output folder and click **저장** (Save). Pictumi writes new files with a `_small` suffix and leaves your originals in place.
+4. Choose an output folder and click **저장** (Save). Image Mody writes new files with a `_small` suffix and leaves your originals in place.
 
 The default quality preset is **균형** (Balanced). Output format and metadata options are under **고급 설정** (Advanced settings). Files stay on your device throughout.
 
@@ -65,7 +69,7 @@ PDF sizing uses an incremental update. The original file stays at the beginning 
 
 Choose **PDF로 합치기** (Combine into PDF) and put the files in page order. You can mix images, multi-page TIFFs, and PDFs. A size limit applies to the entire merged PDF.
 
-When compressing an existing PDF, Pictumi keeps the text, vector artwork, and page dimensions intact. It can shrink eligible embedded images, so a document made mostly of text or vectors may already be close to its smallest size.
+When compressing an existing PDF, Image Mody keeps the text, vector artwork, and page dimensions intact. It can shrink eligible embedded images, so a document made mostly of text or vectors may already be close to its smallest size.
 
 ## Documentation
 

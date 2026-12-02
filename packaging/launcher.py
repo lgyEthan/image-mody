@@ -4,6 +4,6 @@ if __name__ == "__main__":
     import multiprocessing
 
     multiprocessing.freeze_support()
-    from pictumi.app import main
+    from image_mody.app import main
 
     raise SystemExit(main())

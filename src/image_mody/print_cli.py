@@ -11,7 +11,7 @@ from .service import save_print
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog="pictumi-cli print", description="인쇄 크기 확인 및 배치")
+    parser = argparse.ArgumentParser(prog="image-mody-cli print", description="인쇄 크기 확인 및 배치")
     parser.add_argument("files", type=Path, nargs="+")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--info", action="store_true", help="현재 인쇄 크기만 표시")

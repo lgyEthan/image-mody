@@ -1,6 +1,6 @@
-Replacing LGPL libraries in Pictumi
+Replacing LGPL libraries in Image Mody
 
-Download the Pictumi source for the corresponding release and the accompanying
+Download the Image Mody source for the corresponding release and the accompanying
 third-party-sources archive. Use Python 3.12 on the target operating system.
 Do not modify your only installed copy; work on a separate copy of the app.
 
@@ -21,7 +21,7 @@ Do not modify your only installed copy; work on a separate copy of the app.
    shared libraries, then PySide6/shiboken6 against that installation. Install
    your resulting PySide6 wheels into the environment. Qt's own build tools are
    not part of the application runtime. Use Qt's documented configure/CMake
-   options for the target platform; no Pictumi-specific Qt source patch is used.
+   options for the target platform; no Image Mody-specific Qt source patch is used.
 
 4. img2pdf is Python code. Install your modified source into the environment.
    For pikepdf, install qpdf's development headers and build the supplied pikepdf
@@ -29,16 +29,16 @@ Do not modify your only installed copy; work on a separate copy of the app.
 
 5. Rebuild with python scripts/build.py. Without --codesign-identity, the Mac
    build uses an ad-hoc signature and requires no paid certificate. On Windows,
-   the application and libraries remain in the Pictumi folder. Keep the complete
+   the application and libraries remain in the Image Mody folder. Keep the complete
    folder together. Local rebuilding places the modified libraries into the
    executable's Python archive or its external library directories as needed.
 
 For an ABI-compatible shared-library replacement in an existing Mac copy, the
-libraries are under Pictumi.app/Contents/Frameworks. After replacing them, an
+libraries are under Image Mody.app/Contents/Frameworks. After replacing them, an
 ad-hoc signature can be applied to your copy with:
-   codesign --force --deep --sign - Pictumi.app
+   codesign --force --deep --sign - "Image Mody.app"
 This does not retain the publisher's notarization and does not claim to. On
-Windows, DLLs are under Pictumi/_internal. Rebuilding as above is recommended
+Windows, DLLs are under Image Mody/_internal. Rebuilding as above is recommended
 when bindings or library ABI versions also change.
 
 The LGPL texts, copyright notices and exceptions are supplied in the license

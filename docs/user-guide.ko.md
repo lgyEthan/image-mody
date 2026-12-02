@@ -1,4 +1,4 @@
-# Pictumi 사용 및 빌드 가이드
+# Image Mody 사용 및 빌드 가이드
 
 [English README](../README.md) · [한국어 README](../README.ko.md)
 
@@ -22,19 +22,19 @@
 
 ### 데스크톱 실행 파일
 
-[최신 버전 다운로드](https://github.com/lgyEthan/pictumi/releases/latest)에서 OS에 맞는 ZIP을 받아 압축을 풀고 실행하세요. 설치할 Python은 필요 없습니다. 변경 사항은 [변경 기록](../CHANGELOG.md)에 정리합니다.
+[최신 버전 다운로드](https://github.com/lgyEthan/image-mody/releases/latest)에서 OS에 맞는 ZIP을 받아 압축을 풀고 실행하세요. 설치할 Python은 필요 없습니다. 변경 사항은 [변경 기록](../CHANGELOG.md)에 정리합니다.
 
 | 플랫폼 | 다운로드 ZIP / 실행 파일 | 기준 |
 |---|---|---|
-| Windows x64 | `…Windows-x64.zip` → `Pictumi/Pictumi.exe` | Windows 10/11 x64, CI는 Windows Server 2025 |
-| Mac Apple silicon | `…macOS-arm64-notarized.zip` → `Pictumi.app` | macOS 15 이상, arm64 |
-| Mac Intel | `…macOS-Intel-notarized.zip` → `Pictumi.app` | macOS 15 이상, x86_64 |
+| Windows x64 | `…Windows-x64.zip` → `Image Mody/Image Mody.exe` | Windows 10/11 x64, CI는 Windows Server 2025 |
+| Mac Apple silicon | `…macOS-arm64-notarized.zip` → `Image Mody.app` | macOS 15 이상, arm64 |
+| Mac Intel | `…macOS-Intel-notarized.zip` → `Image Mody.app` | macOS 15 이상, x86_64 |
 
 폴더 안의 라이브러리까지 함께 있어야 합니다. Mac의 **`-notarized.zip` 배포본은 Developer ID 서명과 Apple 공증을 완료**했고, 공증 티켓을 앱에 포함합니다. ZIP을 다시 푼 앱의 Gatekeeper 허용과 실제 실행을 검사했습니다. Windows 배포본에는 Authenticode 서명이 없습니다.
 
 Apple Developer 계정으로 서명·공증한 배포본을 만드는 절차는 [Mac 배포 안내](macos-distribution.md)에 있습니다.
 
-릴리스에는 앱 ZIP, SHA-256 체크섬과 해당 버전의 LGPL/MPL 라이브러리 소스 묶음을 제공합니다. 라이선스 원문은 앱의 **도움말 → 오픈소스 라이선스**에서 열 수 있습니다. 업데이트할 때는 기존 앱을 종료한 뒤 새 ZIP을 별도 폴더에 풀어 실행하세요. 앱의 정보 메뉴와 OS 파일 정보에 버전이 표시됩니다. 개발 중인 빌드는 [GitHub Actions](https://github.com/lgyEthan/pictumi/actions/workflows/build.yml)에서 받을 수 있습니다.
+릴리스에는 앱 ZIP, SHA-256 체크섬과 해당 버전의 LGPL/MPL 라이브러리 소스 묶음을 제공합니다. 라이선스 원문은 앱의 **도움말 → 오픈소스 라이선스**에서 열 수 있습니다. 업데이트할 때는 기존 앱을 종료한 뒤 새 ZIP을 별도 폴더에 풀어 실행하세요. 앱의 정보 메뉴와 OS 파일 정보에 버전이 표시됩니다. 개발 중인 빌드는 [GitHub Actions](https://github.com/lgyEthan/image-mody/actions/workflows/build.yml)에서 받을 수 있습니다.
 
 ### 소스에서 실행
 
@@ -52,7 +52,7 @@ macOS:
 source .venv/bin/activate
 python -m pip install -e '.[dev]' -r requirements-build.txt
 python scripts/build_heif_decoder.py
-python -m pictumi
+python -m image_mody
 ```
 
 Windows PowerShell:
@@ -60,7 +60,7 @@ Windows PowerShell:
 ```powershell
 .venv\Scripts\python.exe -m pip install -e ".[dev]" -r requirements-build.txt
 .venv\Scripts\python.exe scripts/build_heif_decoder.py
-.venv\Scripts\python.exe -m pictumi
+.venv\Scripts\python.exe -m image_mody
 ```
 
 ## 사용 방법
@@ -149,22 +149,22 @@ Windows PowerShell:
 
 ```bash
 # 150 DPI로 일괄 저장
-pictumi-cli photos/ -o output/ --dpi 150
+image-mody-cli photos/ -o output/ --dpi 150
 
 # 파일별 최대 2 MiB, 100 mm 인쇄 너비 기준
-pictumi-cli photos/ -o output/ --mode size --max-mib 2 --print-width-mm 100 --format jpeg
+image-mody-cli photos/ -o output/ --mode size --max-mib 2 --print-width-mm 100 --format jpeg
 
 # 실제 시험 압축으로 예상값만 확인
-pictumi-cli figure.png --mode size --max-mib 0.5 --estimate
+image-mody-cli figure.png --mode size --max-mib 0.5 --estimate
 
 # 입력 순서대로 하나의 PDF. 최종 PDF 전체가 5 MiB 이하여야 저장
-pictumi-cli figure1.png figure2.tif paper.pdf -o output/ --merge combined.pdf --mode size --max-mib 5
+image-mody-cli figure1.png figure2.tif paper.pdf -o output/ --merge combined.pdf --mode size --max-mib 5
 
 # 픽셀까지 보존하는 도표 압축
-pictumi-cli figure.png --mode original --artwork --format png -o output/
+image-mody-cli figure.png --mode original --artwork --format png -o output/
 
 # 부가 메타데이터 삭제
-pictumi-cli photos/ --dpi 150 --strip-metadata -o output/
+image-mody-cli photos/ --dpi 150 --strip-metadata -o output/
 ```
 
 CLI는 하나라도 실패하면 종료 코드 1을 반환합니다. `--estimate`는 여러 페이지 TIFF와 PDF를 포함해 전체 출력 파일을 계산합니다.
@@ -199,8 +199,8 @@ PDF를 두 번 클릭하거나 파일을 고르고 **인쇄 크기…**를 엽�
 CLI에서 현재 크기를 확인하거나 여러 파일을 같은 용지로 내보낼 수 있습니다.
 
 ```bash
-pictumi-cli print poster.pdf --info
-pictumi-cli print poster.pdf --paper A0 --output prints
-pictumi-cli print photo.jpg --mm 150 100 --format photo --output prints
-pictumi-cli print photo.png --paper A4 --format tiff --cmyk press.icc --output prints
+image-mody-cli print poster.pdf --info
+image-mody-cli print poster.pdf --paper A0 --output prints
+image-mody-cli print photo.jpg --mm 150 100 --format photo --output prints
+image-mody-cli print photo.png --paper A4 --format tiff --cmyk press.icc --output prints
 ```

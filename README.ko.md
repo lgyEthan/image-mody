@@ -1,4 +1,4 @@
-<h1 align="center">Pictumi · 픽투미</h1>
+<h1 align="center">Image Mody · 이미지 모디</h1>
 
 <p align="center">
   <strong>Mac과 Windows에서 이미지와 PDF를 압축하세요.</strong><br>
@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lgyEthan/pictumi/releases/latest"><strong>Mac · Windows용 다운로드</strong></a><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/latest"><strong>Mac · Windows용 다운로드</strong></a><br>
   macOS 15 이상 · Apple silicon 및 Intel · Windows x64
 </p>
 
 <p align="center">
-  <img src="docs/pictumi-preview.png" width="800" alt="픽투미에서 여러 이미지를 불러와 최대 용량을 지정하고 원본과 압축 결과를 나란히 비교하는 화면.">
+  <img src="docs/image-mody-preview.png" width="800" alt="이미지 모디에서 여러 이미지를 불러와 최대 용량을 지정하고 원본과 압축 결과를 나란히 비교하는 화면.">
 </p>
 
 <p align="center">
@@ -24,15 +24,19 @@
 
 ## 설치
 
-[최신 릴리스](https://github.com/lgyEthan/pictumi/releases/latest)의 **Assets**에서 기기에 맞는 ZIP을 받아 압축을 풉니다. 실행에 필요한 구성 요소는 ZIP에 들어 있습니다.
+[최신 릴리스](https://github.com/lgyEthan/image-mody/releases/latest)의 **Assets**에서 기기에 맞는 ZIP을 받아 압축을 풉니다. 실행에 필요한 구성 요소는 ZIP에 들어 있습니다.
 
 | 플랫폼 | ZIP 이름 끝부분 | 실행 파일 |
 | --- | --- | --- |
-| Apple silicon Mac | `macOS-arm64-notarized.zip` | `Pictumi.app` |
-| Intel Mac | `macOS-Intel-notarized.zip` | `Pictumi.app` |
-| Windows x64 | `Windows-x64.zip` | `Pictumi/Pictumi.exe` |
+| Apple silicon Mac | `macOS-arm64-notarized.zip` | `Image Mody.app` |
+| Intel Mac | `macOS-Intel-notarized.zip` | `Image Mody.app` |
+| Windows x64 | `Windows-x64.zip` | `Image Mody/Image Mody.exe` |
 
-Mac 배포본은 Developer ID로 서명했고 Apple 공증을 받았습니다. Windows 배포본은 서명되지 않았습니다. Windows에서 앱을 옮길 때는 압축을 푼 폴더를 통째로 옮기세요.
+Mac 배포본은 Developer ID로 서명했고 Apple 공증을 받았습니다. Windows에서 앱을 옮길 때는 압축을 푼 폴더를 통째로 옮기세요. Windows 실행 파일은 서명되지 않았습니다. ZIP이 이 저장소의 GitHub Actions에서 빌드됐는지 확인하려면 GitHub CLI를 설치하고 다운로드 폴더에서 다음 명령을 실행하세요.
+
+```sh
+gh attestation verify Image-Mody-v1.0.0-Windows-x64.zip --repo lgyEthan/image-mody
+```
 
 ## 파일 압축
 

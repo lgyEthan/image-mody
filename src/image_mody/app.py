@@ -126,7 +126,7 @@ class MainWindow(QMainWindow):
             | Qt.WindowType.WindowMinMaxButtonsHint
             | Qt.WindowType.WindowFullscreenButtonHint
         )
-        self.setWindowTitle("Pictumi")
+        self.setWindowTitle("Image Mody")
         self.setWindowIcon(app_icon())
         self.resize(1200, 820)
         self.setMinimumSize(1040, 700)
@@ -144,7 +144,7 @@ class MainWindow(QMainWindow):
         self.sample_cache = {}
         self.measured_revision = None
         self.trial_cache = None
-        self.trial_directory = tempfile.TemporaryDirectory(prefix="pictumi-preview-")
+        self.trial_directory = tempfile.TemporaryDirectory(prefix="image-mody-preview-")
         self.revision = 0
         self.closing = False
         self.debounce = QTimer(self)
@@ -475,13 +475,13 @@ class MainWindow(QMainWindow):
         close_action.triggered.connect(self.close)
         file_menu.addAction(close_action)
         help_menu = self.menuBar().addMenu("도움말")
-        about = QAction("Pictumi 정보", self)
+        about = QAction("Image Mody 정보", self)
         about.setMenuRole(QAction.MenuRole.AboutRole)
         about.triggered.connect(
             lambda: QMessageBox.about(
                 self,
-                "Pictumi 정보",
-                f"Pictumi · 픽투미\n버전 {__version__}\n\n이미지 편집과 이미지·PDF 압축\n모든 작업은 이 기기에서 처리됩니다.",
+                "Image Mody 정보",
+                f"Image Mody · 이미지 모디\n버전 {__version__}\n\n이미지 편집과 이미지·PDF 압축\n모든 작업은 이 기기에서 처리됩니다.",
             )
         )
         help_menu.addAction(about)
@@ -544,7 +544,7 @@ class MainWindow(QMainWindow):
         text.setPlainText(
             notice.read_text(encoding="utf-8")
             if notice.exists()
-            else "https://github.com/lgyEthan/pictumi"
+            else "https://github.com/lgyEthan/image-mody"
         )
         layout.addWidget(text)
         buttons = QHBoxLayout()
@@ -553,7 +553,7 @@ class MainWindow(QMainWindow):
         sources = QPushButton("해당 버전 소스")
         sources.clicked.connect(
             lambda: QDesktopServices.openUrl(
-                QUrl(f"https://github.com/lgyEthan/pictumi/releases/tag/v{__version__}")
+                QUrl(f"https://github.com/lgyEthan/image-mody/releases/tag/v{__version__}")
             )
         )
         close = QPushButton("닫기")
@@ -1208,8 +1208,8 @@ def main() -> int:
         path = Path(sys.argv[index + 1]) if len(sys.argv) > index + 1 else None
         return run(path)
     app = QApplication(sys.argv)
-    app.setApplicationName("Pictumi")
-    app.setOrganizationName("Pictumi")
+    app.setApplicationName("Image Mody")
+    app.setOrganizationName("Image Mody")
     configure_theme(app)
     app.styleHints().colorSchemeChanged.connect(lambda _: configure_theme(app))
     window = MainWindow()

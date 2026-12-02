@@ -16,7 +16,7 @@ def main(argv: list[str] | None = None) -> int:
         from .print_cli import main as print_main
 
         return print_main(argv[1:])
-    parser = argparse.ArgumentParser(description="Pictumi — 오프라인 이미지·PDF 압축")
+    parser = argparse.ArgumentParser(description="Image Mody — 오프라인 이미지·PDF 압축")
     parser.add_argument("files", type=Path, nargs="+", help="이미지, PDF 또는 폴더")
     parser.add_argument("--output", "-o", type=Path, default=Path("compressed"))
     parser.add_argument("--mode", choices=["dpi", "size", "original"], default="dpi")

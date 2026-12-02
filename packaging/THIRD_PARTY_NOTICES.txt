@@ -1,20 +1,20 @@
-Pictumi · 픽투미
+Image Mody · 이미지 모디
 Third-party software notices
 
-Pictumi uses the following independently licensed components. Their copyright
+Image Mody uses the following independently licensed components. Their copyright
 and license texts are preserved in the accompanying third-party-licenses folder.
-The application icon and synthetic codec-check image were created for Pictumi;
+The application icon and synthetic codec-check image were created for Image Mody;
 they do not incorporate third-party application icons, logos, or photographs.
 
 Qt 6.12.0 (Core, Gui, Widgets, Network, DBus, Svg, image-format plugins),
 PySide6 6.12.0 and shiboken6 6.12.0: LGPL-3.0, with the applicable Qt exceptions.
 Qt is dynamically linked; no GPL-only Qt modules are used by this application.
 Their third-party components retain the notices collected under their source
-directories. Qt and its contributors do not endorse Pictumi.
+directories. Qt and its contributors do not endorse Image Mody.
 
 pillow-heif 1.8.1: BSD-3-Clause.
 libheif 1.23.6 and libde265 1.1.3: LGPL-3.0-or-later.
-Pictumi's release build compiles these libraries with HEVC decoding enabled and
+Image Mody's release build compiles these libraries with HEVC decoding enabled and
 GPL encoders disabled. The unmodified current decoder versions are used. The
 Windows binding build configuration is adapted for MSVC; the patch is generated
 by scripts/build_heif_decoder.py. No x265/x264 encoder is shipped.
@@ -34,10 +34,10 @@ license terms, rather than this overview, govern each respective component.
 
 Corresponding source
 
-The same release includes Pictumi-v0.1.8-third-party-sources.zip and its SHA-256
-checksum at https://github.com/lgyEthan/pictumi/releases/tag/v0.1.8 . This archive
+The same release includes Image-Mody-v1.0.0-third-party-sources.zip and its SHA-256
+checksum at https://github.com/lgyEthan/image-mody/releases/tag/v1.0.0 . This archive
 contains the exact Qt, PySide6/shiboken6, libheif, libde265, pillow-heif, pikepdf,
-img2pdf, Little CMS and PyInstaller sources, plus Pictumi's codec build and packaging scripts.
+img2pdf, Little CMS and PyInstaller sources, plus Image Mody's codec build and packaging scripts.
 SOURCE_INDEX.txt records the upstream locations and verified SHA-256 hashes.
 The source archive is supplied alongside the executable downloads; it does not
 depend on a later source request or a promise to obtain sources from upstream.
@@ -45,13 +45,13 @@ depend on a later source request or a promise to obtain sources from upstream.
 Library replacement
 
 You may modify and replace the LGPL libraries and reverse engineer this
-application for debugging those modifications. No Pictumi license term restricts
+application for debugging those modifications. No Image Mody license term restricts
 those rights. The folder-based distribution keeps libraries separately loadable.
 See REBUILDING.txt for replacement and rebuild instructions. Replacing signed
 files invalidates the original publisher's signature; users can rebuild and
 ad-hoc sign their own Mac copy without a Developer ID certificate.
 
-Pictumi source and build instructions: https://github.com/lgyEthan/pictumi
+Image Mody source and build instructions: https://github.com/lgyEthan/image-mody
 
 These notices do not grant a license to third-party trademarks. Apple and
 Instagram names are used only in discussion of familiar interaction patterns;

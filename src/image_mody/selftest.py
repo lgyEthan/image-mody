@@ -30,7 +30,7 @@ def run(report_path: Path | None = None) -> int:
 
     record("status", "running")
     try:
-        with tempfile.TemporaryDirectory(prefix="pictumi-check-") as directory:
+        with tempfile.TemporaryDirectory(prefix="image-mody-check-") as directory:
             root = Path(directory)
             source = Image.new("RGB", (120, 80), (36, 118, 100))
             for fmt, extension in (
@@ -74,7 +74,7 @@ def run(report_path: Path | None = None) -> int:
         window = MainWindow()
         window.show()
         app.processEvents()
-        with tempfile.TemporaryDirectory(prefix="pictumi-gui-check-") as directory:
+        with tempfile.TemporaryDirectory(prefix="image-mody-gui-check-") as directory:
             root = Path(directory)
             path = root / "input.png"
             Image.effect_noise((600, 400), 30).convert("RGB").save(path, dpi=(300, 300))

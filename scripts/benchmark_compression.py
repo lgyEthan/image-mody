@@ -22,9 +22,9 @@ def main():
     if args.repeat < 1:
         parser.error("repeat must be positive")
     sys.path.insert(0, str(args.source_root.resolve()))
-    from pictumi.imaging import compress_image, probe
-    from pictumi.models import Settings
-    from pictumi.pdf import compress_pdf, merge_pdf
+    from image_mody.imaging import compress_image, probe
+    from image_mody.models import Settings
+    from image_mody.pdf import compress_pdf, merge_pdf
 
     asset = probe(args.input.resolve())
     settings = Settings(

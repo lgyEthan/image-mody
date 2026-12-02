@@ -58,10 +58,30 @@ jobs:
         run: python -m pytest -q
       - name: Freeze, verify bundled codecs, and package
         run: python scripts/build.py
+      - name: Verify the Windows download
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-Item 'dist/Image-Mody-v*-Windows-x64.zip'
+          $unpacked = Join-Path $env:RUNNER_TEMP 'windows-download'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpacked
+          $exe = Get-Item (Join-Path $unpacked 'Image Mody/Image Mody.exe')
+          $version = python -c "from image_mody import __version__; print(__version__)"
+          if ($exe.VersionInfo.ProductName -cne 'Image Mody' -or
+              $exe.VersionInfo.OriginalFilename -cne 'Image Mody.exe' -or
+              $exe.VersionInfo.ProductVersion -cne $version) {
+            throw 'Unexpected product name or version in the downloaded executable'
+          }
+          Push-Location $unpacked
+          $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $unpacked -ArgumentList '--self-test smoke.txt' -PassThru -Wait
+          if ($process.ExitCode -ne 0 -or !(Select-String -Path smoke.txt -Pattern '^status: passed$' -Quiet)) {
+            throw 'The extracted Windows download failed its self-test'
+          }
+          Pop-Location
       - name: Upload desktop app
         uses: actions/upload-artifact@v4
         with:
-          name: Pictumi-${{ matrix.name }}
+          name: Image-Mody-${{ matrix.name }}
           path: |
             dist/*.zip
             dist/*.sha256
@@ -74,5 +94,27 @@ jobs:
           name: diagnostics-${{ matrix.name }}
           path: |
             build/self-test.txt
-            build/Pictumi/warn-Pictumi.txt
+            build/ImageMody/warn-ImageMody.txt
           if-no-files-found: ignore
+
+  attest-windows:
+    name: Attest the Windows ZIP
+    needs: desktop
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Image-Mody-Windows-x64
+          path: dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/Image-Mody-v*-Windows-x64.zip
+      - name: Verify the published attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify dist/*-Windows-x64.zip --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
