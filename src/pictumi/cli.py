@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .imaging import discover, probe
@@ -10,6 +11,11 @@ from .service import measure, save_asset, save_merged
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["print"]:
+        from .print_cli import main as print_main
+
+        return print_main(argv[1:])
     parser = argparse.ArgumentParser(description="Pictumi — 오프라인 이미지·PDF 압축")
     parser.add_argument("files", type=Path, nargs="+", help="이미지, PDF 또는 폴더")
     parser.add_argument("--output", "-o", type=Path, default=Path("compressed"))

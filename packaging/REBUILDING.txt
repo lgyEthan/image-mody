@@ -8,6 +8,7 @@ Do not modify your only installed copy; work on a separate copy of the app.
    python -m pip install -e ".[dev]" -r requirements-build.txt
 
 2. The codec sources and checksums are in packaging/third-party-sources.toml.
+   On Windows this script also builds the Little CMS shared library for PDF colors.
    scripts/build_heif_decoder.py builds libde265 and libheif as shared libraries,
    compiles the pillow-heif binding, repairs its wheel and installs it. Libraries
    can be modified by extracting their sources and applying changes before the

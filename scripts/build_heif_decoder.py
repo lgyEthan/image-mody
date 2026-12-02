@@ -67,7 +67,12 @@ def main():
         if not generator:
             raise RuntimeError("Install a supported Visual Studio C++ build toolchain")
         common += ["-G", generator, "-A", "x64"]
-    for name in ("libde265", "libheif"):
+    libraries = ["libde265", "libheif"]
+    if sys.platform == "win32":
+        # The Windows Pillow wheel links Little CMS statically. PDF vector colors
+        # use the public floating-point API from the matching shared library.
+        libraries.append("lcms2")
+    for name in libraries:
         source = extract_source(name, work / name / "source")
         options = ["-DENABLE_DECODER=OFF", "-DENABLE_ENCODER=OFF", "-DENABLE_SDL=OFF"]
         if name == "libheif":
@@ -91,6 +96,15 @@ def main():
                 "-DCMAKE_DISABLE_FIND_PACKAGE_PNG=ON",
                 "-DCMAKE_DISABLE_FIND_PACKAGE_TIFF=ON",
                 "-DCMAKE_DISABLE_FIND_PACKAGE_WEBP=ON",
+            ]
+        if name == "lcms2":
+            options = [
+                "-DLCMS2_BUILD_SHARED=ON",
+                "-DLCMS2_BUILD_STATIC=OFF",
+                "-DLCMS2_BUILD_TOOLS=OFF",
+                "-DLCMS2_BUILD_TESTS=OFF",
+                "-DLCMS2_WITH_FASTFLOAT=OFF",
+                "-DLCMS2_WITH_THREADED_PLUGIN=OFF",
             ]
         binary = work / name / "cmake"
         run(cmake, "-S", source, "-B", binary, *common, *options)

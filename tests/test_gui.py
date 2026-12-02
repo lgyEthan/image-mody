@@ -783,3 +783,47 @@ def test_file_accessibility_rows_survive_updates_and_removal(app):
     table.close()
     table.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_print_canvas_drag_resize_linked_photo_dimensions_and_export(png, tmp_path, app):
+    from pictumi.print_dialog import PrintDialog
+
+    window = MainWindow()
+    window._asset_loaded(probe(png))
+    window.debounce.stop()
+    assert window.print_button.isEnabled()
+    dialog = PrintDialog(
+        window.assets[0], tmp_path / "printed", parent=window, preview=png.read_bytes()
+    )
+    try:
+        dialog.show()
+        app.processEvents()
+        dialog.preset.setCurrentText("A0")
+        assert dialog.paper.width_mm == 841
+        sheet, frame = dialog.canvas.geometry_rects()
+        start = frame.center().toPoint()
+        QTest.mousePress(dialog.canvas, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(dialog.canvas, start + QPoint(15, 10))
+        QTest.mouseRelease(dialog.canvas, Qt.MouseButton.LeftButton, pos=start + QPoint(15, 10))
+        assert dialog.paper.offset_x > 0 and dialog.paper.offset_y > 0
+        dialog.fit.click()
+        assert dialog.paper.offset_x == dialog.paper.offset_y == 0
+        corner = dialog.canvas.geometry_rects()[1].topLeft().toPoint()
+        QTest.mousePress(dialog.canvas, Qt.MouseButton.LeftButton, pos=corner)
+        QTest.mouseMove(dialog.canvas, corner + QPoint(22, 12))
+        QTest.mouseRelease(dialog.canvas, Qt.MouseButton.LeftButton, pos=corner + QPoint(22, 12))
+        assert dialog.paper.zoom < 1
+        dialog.format.setCurrentIndex(dialog.format.findData("photo"))
+        dialog.width.setValue(150)
+        assert dialog.height.value() == 100 and not dialog.canvas.isEnabled()
+        dialog.save.click()
+        spin(app, lambda: dialog.export_worker is None)
+        assert dialog.saved and dialog.saved.output.suffix == ".png"
+        out = probe(dialog.saved.output)
+        assert out.width == 720 and out.width / out.dpi_x * 25.4 == pytest.approx(150, abs=0.035)
+    finally:
+        dialog.close()
+        window.close()
+        dialog.deleteLater()
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

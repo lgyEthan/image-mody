@@ -59,3 +59,9 @@ name = "pyinstaller"
 version = "6.22.3"
 url = "https://files.pythonhosted.org/packages/63/41/f90302845945abd4ed647933ff5ee7c6ac93983187be67f897b6cb613331/pyinstaller-6.22.3.tar.gz"
 sha256 = "05eb2f5615503e72939a7224d68b4aff572c6b0438ee4a17d0a4b481f399362d"
+
+[[source]]
+name = "lcms2"
+version = "2.19"
+url = "https://github.com/mm2/Little-CMS/releases/download/lcms2.19/lcms2-2.19.tar.gz"
+sha256 = "49e7e134e4299733dd0eda434fa468997a28ab3d33fa397c642b03644f552216"

@@ -23,6 +23,22 @@ def run_job(
     try:
         if kind == "preview":
             connection.send(("preview", *preview_source(assets[0], edge=900)))
+        elif kind == "print-preview":
+            from .imaging import thumbnail
+            from .pdf import render_preview
+
+            asset = assets[0]
+            data = (
+                render_preview(asset.path, 1000, settings)
+                if asset.is_pdf
+                else thumbnail(asset, 1000)
+            )
+            connection.send(("print", data))
+        elif kind == "print-export":
+            from .service import save_print
+
+            result = save_print(assets[0], folder=folder, cancel=cancel, **settings)
+            connection.send(("print", result))
         elif kind == "sample":
             connection.send(("sample", *sample_estimate(assets[0], settings, sample, cancel)))
         elif kind in {"estimate", "estimate_merge"}:

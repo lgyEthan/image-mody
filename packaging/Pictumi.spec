@@ -16,6 +16,9 @@ datas = [
 ]
 datas += copy_metadata("pikepdf")
 binaries = []
+if sys.platform == "win32":
+    [lcms] = (root / "build" / "heif-decoder" / "prefix" / "bin").glob("*lcms*.dll")
+    binaries.append((str(lcms), "pictumi"))
 hiddenimports = ["pyjpegli", "oxipng"] + collect_submodules("PIL")
 for package in ("pillow_heif", "pypdfium2", "pypdfium2_raw"):
     package_data, package_binaries, package_imports = collect_all(package)

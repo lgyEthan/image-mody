@@ -391,6 +391,10 @@ class MainWindow(QMainWindow):
         metrics.addStretch()
         metrics.addWidget(self.metric_label)
         metrics.addSpacing(8)
+        self.print_button = QPushButton("인쇄 크기…")
+        self.print_button.setToolTip("현재 인쇄 크기를 확인하고 용지에 배치합니다.")
+        self.print_button.setEnabled(False)
+        metrics.addWidget(self.print_button)
         metrics.addWidget(self.edit_button)
         metrics.addWidget(self.measure_button)
         inspection.addLayout(metrics)
@@ -512,7 +516,14 @@ class MainWindow(QMainWindow):
         self.cancel_button.clicked.connect(self._cancel_export)
         self.measure_button.clicked.connect(self._start_estimate)
         self.edit_button.clicked.connect(self._open_editor)
-        self.table.cellDoubleClicked.connect(lambda *_: self._open_editor())
+        self.print_button.clicked.connect(self._open_print)
+        self.table.cellDoubleClicked.connect(
+            lambda *_: (
+                self._open_print()
+                if self.selected_asset() and self.selected_asset().is_pdf
+                else self._open_editor()
+            )
+        )
 
     def _show_licenses(self):
         root = (
@@ -628,10 +639,15 @@ class MainWindow(QMainWindow):
         self.edit_button.setEnabled(
             self._editable(asset) and not self.loaders and not self.exporter
         )
+        self.print_button.setEnabled(
+            bool(asset and (asset.is_pdf or asset.frames == 1))
+            and not self.loaders
+            and not self.exporter
+        )
         self.edit_button.setToolTip(
             "선택한 사진을 편집합니다. 원본 파일은 유지됩니다."
             if self._editable(asset)
-            else "편집은 단일 8비트 이미지에서 사용할 수 있습니다. PDF·다중 페이지·고비트 이미지는 압축만 지원합니다."
+            else "편집은 단일 8비트 이미지에서 사용할 수 있습니다."
         )
         self.before_title.setText("편집한 이미지" if asset and asset.edits.active else "원본")
         self.inspector.setVisible(asset is not None)
@@ -706,6 +722,27 @@ class MainWindow(QMainWindow):
             and asset.frames == 1
             and asset.color_mode in {"RGB", "RGBA", "L", "LA", "CMYK", "P", "1"}
         )
+
+    def _open_print(self):
+        asset = self.selected_asset()
+        if not asset or self.exporter or self.loaders:
+            return
+        from .print_dialog import PrintDialog
+
+        self.debounce.stop()
+        for worker in (self.previewer, self.estimator, self.sampler):
+            if worker:
+                worker.cancel.set()
+        folder = self.destination.text().strip() or asset.path.parent
+        dialog = PrintDialog(
+            asset, folder, self.reference.value(), self, preview=self.preview_cache.get(asset)
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.saved:
+            self._saved(dialog.saved)
+            self.destination.setText(str(dialog.folder))
+            self.status.setText(f"인쇄 사본 저장 완료 · {dialog.saved.output.name}")
+        dialog.deleteLater()
+        self.debounce.start()
 
     def _open_editor(self):
         asset = self.selected_asset()
@@ -1081,6 +1118,10 @@ class MainWindow(QMainWindow):
         self.progress.setVisible(active)
         self.measure_button.setEnabled(not active and bool(self.assets))
         self.edit_button.setEnabled(not active and self._editable(self.selected_asset()))
+        asset = self.selected_asset()
+        self.print_button.setEnabled(
+            not active and bool(asset and (asset.is_pdf or asset.frames == 1))
+        )
 
     def _progress(self, index, total, name):
         self.progress.setRange(0, total)

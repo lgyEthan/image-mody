@@ -60,7 +60,7 @@ def read_dpi(im: Image.Image, exif: Image.Exif | None = None) -> tuple[float | N
     ):
         return None, None
     dpi = im.info.get("dpi")
-    if not dpi:
+    if not dpi or im.format == "JPEG":
         exif = metadata_exif(im) if exif is None else exif
         if 282 in exif and 283 in exif:
             factor = 2.54 if exif.get(296) == 3 else 1
@@ -68,7 +68,7 @@ def read_dpi(im: Image.Image, exif: Image.Exif | None = None) -> tuple[float | N
                 dpi = (float(exif[282]) * factor, float(exif[283]) * factor)
     try:
         x, y = map(float, dpi)
-        if all(math.isfinite(v) and 1 <= v <= 9600 for v in (x, y)):
+        if all(math.isfinite(v) and v > 0 for v in (x, y)):
             return x, y
     except (ValueError, TypeError, OverflowError):
         pass

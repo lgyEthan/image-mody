@@ -65,7 +65,7 @@ class ProcessWorker(QThread):
             while True:
                 if self.cancel.is_set():
                     cancelled.set()
-                    if self.kind != "export":
+                    if self.kind not in {"export", "print-export"}:
                         # Trial/preview jobs never write files and can be stopped
                         # immediately, including inside a slow native codec.
                         process.terminate()
@@ -212,3 +212,17 @@ class Exporter(ProcessWorker):
         if not self.received_completion and not self.errors and not cancelled:
             self.error("저장 결과를 받기 전에 처리 프로세스가 종료되었습니다.")
         self.completed.emit(self.results, self.errors, cancelled)
+
+
+class PrintWorker(ProcessWorker):
+    ready = Signal(object)
+    failed = Signal(str)
+
+    def message(self, message):
+        if message[0] == "print":
+            self.ready.emit(message[1])
+        elif message[0] == "error":
+            self.error(message[1])
+
+    def error(self, message):
+        self.failed.emit(message)

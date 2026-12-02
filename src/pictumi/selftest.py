@@ -95,6 +95,23 @@ def run(report_path: Path | None = None) -> int:
             wait_for(lambda: not window.before.source.isNull())
             record("GUI_preview_process")
             asset = window.assets[0]
+            from .paper import PT_PER_MM
+            from .print_dialog import PrintDialog
+
+            layout = PrintDialog(
+                asset, root / "print", parent=window, preview=window.preview_cache.get(asset)
+            )
+            layout.preset.setCurrentText("A0")
+            layout.show()
+            layout.save.click()
+            wait_for(lambda: layout.export_worker is None)
+            if (
+                not layout.saved
+                or abs(probe(layout.saved.output).page_sizes[0][0] / PT_PER_MM - 841) > 0.00001
+            ):
+                raise RuntimeError("Printing a photo on A0 failed")
+            layout.deleteLater()
+            record("GUI_print_layout")
             editor = EditorDialog(asset, window, preview_data=window.preview_cache.get(asset))
             editor.show()
             wait_for(lambda: editor.source is not None)

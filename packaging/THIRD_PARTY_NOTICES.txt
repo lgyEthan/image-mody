@@ -21,6 +21,7 @@ by scripts/build_heif_decoder.py. No x265/x264 encoder is shipped.
 
 img2pdf: LGPL-3.0-or-later. pikepdf: MPL-2.0; bundled qpdf: Apache-2.0.
 Pillow: HPND/MIT-CMU and the licenses of its bundled codecs.
+Little CMS 2.19: MIT. The Windows build supplies its shared color engine.
 pyjpegli/Jpegli: BSD-3-Clause and bundled-component licenses.
 pyoxipng/OxiPNG: MIT. lxml: BSD-3-Clause and bundled-component licenses.
 pypdfium2: Apache-2.0 or BSD-3-Clause; PDFium: BSD-style and third-party notices.
@@ -33,10 +34,10 @@ license terms, rather than this overview, govern each respective component.
 
 Corresponding source
 
-The same release includes Pictumi-v0.1.7-third-party-sources.zip and its SHA-256
-checksum at https://github.com/lgyEthan/pictumi/releases/tag/v0.1.7 . This archive
+The same release includes Pictumi-v0.1.8-third-party-sources.zip and its SHA-256
+checksum at https://github.com/lgyEthan/pictumi/releases/tag/v0.1.8 . This archive
 contains the exact Qt, PySide6/shiboken6, libheif, libde265, pillow-heif, pikepdf,
-img2pdf and PyInstaller sources, plus Pictumi's codec build and packaging scripts.
+img2pdf, Little CMS and PyInstaller sources, plus Pictumi's codec build and packaging scripts.
 SOURCE_INDEX.txt records the upstream locations and verified SHA-256 hashes.
 The source archive is supplied alongside the executable downloads; it does not
 depend on a later source request or a promise to obtain sources from upstream.

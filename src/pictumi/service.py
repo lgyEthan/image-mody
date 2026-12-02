@@ -15,6 +15,7 @@ from .models import (
     TrialCache,
     check_cancel,
     human_bytes,
+    source_fingerprints,
 )
 from .pdf import compress_pdf, merge_pdf
 
@@ -117,3 +118,44 @@ def save_merged(
         result.dpi_x,
         result.warnings,
     )
+
+
+def save_print(
+    asset,
+    paper,
+    folder,
+    reference_dpi=300,
+    output="pdf",
+    colors=None,
+    cancel=None,
+    source_stamp=None,
+):
+    from .print_image import print_image
+    from .print_pdf import layout_pdf
+
+    stamp = source_fingerprints([asset])
+    if source_stamp is not None and stamp != source_stamp:
+        raise CompressionError("미리본 뒤 원본 파일이 변경되었습니다. 목록에서 다시 불러오세요.")
+    check_cancel(cancel)
+    if asset.is_pdf:
+        if output != "pdf":
+            raise CompressionError("PDF 인쇄 배치는 PDF로 저장합니다.")
+        data = layout_pdf(asset.path.read_bytes(), paper, colors)
+    elif output == "photo":
+        from .photo_density import set_photo_density
+
+        if colors:
+            raise CompressionError("색상 변환은 PDF 또는 TIFF 배치에서 사용할 수 있습니다.")
+        data = set_photo_density(asset, paper)
+    else:
+        data = print_image(asset, paper, reference_dpi, output, colors)
+    check_cancel(cancel)
+    if source_fingerprints([asset]) != stamp:
+        raise CompressionError("배치 중 원본 파일이 변경되었습니다. 다시 불러오세요.")
+    path = atomic_output(
+        folder,
+        f"{asset.path.stem}_print",
+        asset.path.suffix if output == "photo" else ".tif" if output == "tiff" else ".pdf",
+        data,
+    )
+    return SavedResult(asset.path, path, asset.size_bytes, len(data), None)

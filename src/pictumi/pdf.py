@@ -16,6 +16,7 @@ from PIL import Image
 
 from .budget import fit_quality, fit_scale
 from .models import Asset, CompressionError, Encoded, Settings, check_cancel
+from .paper import PageGeometry
 
 # PDFium permits only one simultaneous caller, including preview workers.
 PDFIUM_LOCK = RLock()
@@ -51,13 +52,7 @@ def open_pdf(source: Path | bytes) -> Pdf:
 
 def probe_pdf(path: Path) -> Asset:
     with open_pdf(path) as pdf:
-        sizes = []
-        for page in pdf.pages:
-            box = page.mediabox
-            unit = float(page.obj.get("/UserUnit", 1))
-            sizes.append(
-                ((float(box[2]) - float(box[0])) * unit, (float(box[3]) - float(box[1])) * unit)
-            )
+        sizes = [PageGeometry.read(page.obj).points for page in pdf.pages]
         if not sizes:
             raise CompressionError("페이지가 없는 PDF입니다.")
         return Asset(path, "PDF", path.stat().st_size, frames=len(sizes), page_sizes=tuple(sizes))

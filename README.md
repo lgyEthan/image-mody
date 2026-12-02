@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="#compress-files">Compress</a> · <a href="#edit-a-photo">Edit photos</a> · <a href="#combine-files-into-a-pdf">Combine PDFs</a>
+  <a href="#install">Install</a> · <a href="#compress-files">Compress</a> · <a href="#edit-a-photo">Edit photos</a> · <a href="#set-the-print-size">Print size</a> · <a href="#combine-files-into-a-pdf">Combine PDFs</a>
 </p>
 
 ## Install
@@ -50,6 +50,16 @@ The default quality preset is **균형** (Balanced). Output format and metadata 
 Double-click an image in the list or select it and click **편집** (Edit). Drag a crop by hand or pick a ratio such as **1:1** or **4:5**. You can also pixelate a selected area, resize by pixel dimensions, rotate, and straighten. Straightening crops away the exposed corners by default.
 
 Apply the edit to return to the list. You can reopen it to make changes before saving.
+
+## Set the print size
+
+Select a file and click **인쇄 크기…** (Print size). The panel shows its current dimensions in millimetres. Select a paper size from A0 to A6, pick a photo size, or enter your own dimensions. Drag the artwork to move it and drag a corner to scale it. **전체 맞춤** shows the whole page. **가득 채우기** fills the sheet and previews the crop.
+
+Click **사본 저장** to write a new file. For a JPEG, PNG, or TIFF, choose **인쇄 크기만 변경** to set its print dimensions while keeping its encoded pixels and original format. A PDF or TIFF print layout can include margins. Enlarging a photo keeps its pixels and lowers its effective print PPI, shown under the preview.
+
+PDF sizing uses an incremental update. The original file stays at the beginning of the copy. Text, fonts and embedded pictures retain their detail, and supported links and form fields follow the artwork. Signed documents and features such as scripted forms are checked before export.
+
+**색상 관리** (Color management) defaults to keeping the original colors. To convert, choose sRGB or supply the press's CMYK ICC profile. Untagged input needs an explicit source assignment. Conversion covers photos and ordinary PDF text, paths, images and forms. Complex print PDFs with output intents, spot colors, shadings or transparency groups can be sized with their existing colors.
 
 ## Combine files into a PDF
 
