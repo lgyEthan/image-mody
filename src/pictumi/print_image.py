@@ -85,6 +85,7 @@ def _image_pdf(asset, paper, ref, colors, depth, profile):
     direct = (
         not asset.edits.active
         and colors is None
+        and (asset.format != "TIFF" or asset.orientation == 1)
         and asset.format in {"JPEG", "JPEG2000", "PNG", "TIFF"}
     )
     if direct:

@@ -80,7 +80,9 @@ def image_asset(path: Path, frame: int = 0) -> Asset:
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         with Image.open(path) as im:
             im.seek(frame)
-            width, height = im.size
+            # Pillow reports a display-oriented TIFF size before decoding, while
+            # its density and orientation tags still describe the stored axes.
+            width, height = (im.tag_v2[256], im.tag_v2[257]) if im.format == "TIFF" else im.size
             exif = metadata_exif(im)
             dx, dy = read_dpi(im, exif)
             if exif.get(274) in (5, 6, 7, 8):

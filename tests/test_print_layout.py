@@ -378,3 +378,34 @@ def test_unsupported_color_features_leave_no_output(tmp_path):
             colors=ColorChoice("srgb", assume_srgb=True),
         )
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("orientation", list(range(2, 9)))
+def test_tiff_mirrors_and_rotations_are_applied_only_once(tmp_path, orientation):
+    source = tmp_path / "oriented.tiff"
+    image = Image.new("RGB", (96, 48), "white")
+    image.paste("red", (0, 0, 30, 30))
+    exif = Image.Exif()
+    exif[274] = orientation
+    image.save(source, exif=exif, dpi=(100, 100))
+    transpose = (
+        Image.Transpose.FLIP_LEFT_RIGHT,
+        Image.Transpose.ROTATE_180,
+        Image.Transpose.FLIP_TOP_BOTTOM,
+        Image.Transpose.TRANSPOSE,
+        Image.Transpose.ROTATE_270,
+        Image.Transpose.TRANSVERSE,
+        Image.Transpose.ROTATE_90,
+    )
+    expected = image.transpose(transpose[orientation - 2])
+    asset = probe(source)
+    assert asset.pixel_size == expected.size
+    paper = Paper(*(v * 25.4 / 96 for v in expected.size))
+    out = save_print(asset, paper, tmp_path)
+    with Image.open(io.BytesIO(render_preview(out.output, 96))) as rendered:
+        for fx, fy in ((0.14, 0.14), (0.86, 0.14), (0.14, 0.86), (0.86, 0.86)):
+            xy = (int(expected.width * fx), int(expected.height * fy))
+            assert rendered.getpixel(xy)[:3] == expected.getpixel(xy)
+    native = save_print(asset, paper, tmp_path, output="photo")
+    recorded = probe(native.output)
+    assert recorded.dpi_x == pytest.approx(96) and recorded.pixel_size == expected.size
