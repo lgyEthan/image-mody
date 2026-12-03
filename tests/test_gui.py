@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QColor, QPalette  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
+from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea  # noqa: E402
 
 from image_mody.app import MainWindow, configure_theme  # noqa: E402
 from image_mody.imaging import probe  # noqa: E402
@@ -35,7 +35,7 @@ def app():
     application.processEvents()
 
 
-def test_gui_estimate_latest_settings_and_export(png, tmp_path, app):
+def test_gui_estimate_latest_settings_and_export(png, tmp_path, app, monkeypatch):
     window = MainWindow()
     try:
         window._asset_loaded(probe(png))
@@ -47,7 +47,9 @@ def test_gui_estimate_latest_settings_and_export(png, tmp_path, app):
         assert "시험 압축:" in window.estimate_detail.text(), window.estimate_detail.text()
         assert "150 DPI" in window.metric_label.text()
         cached_bytes = window.trial_cache.path.read_bytes()
-        window.destination.setText(str(tmp_path / "exports"))
+        output = tmp_path / "exports"
+        output.mkdir()
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(output))
         window._export()
         spin(app, lambda: window.exporter is None)
         assert list((tmp_path / "exports").glob("*.jpg"))[0].read_bytes() == cached_bytes
@@ -589,7 +591,9 @@ def test_loading_and_settings_never_automatically_trial_encode(png, tmp_path, ap
         dispose(window, app)
 
 
-def test_size_mode_hides_dpi_and_exports_under_cap_with_publication_preset(png, tmp_path, app):
+def test_size_mode_hides_dpi_and_exports_under_cap_with_publication_preset(
+    png, tmp_path, app, monkeypatch
+):
     window = MainWindow()
     try:
         window.preset.setCurrentIndex(0)
@@ -600,7 +604,9 @@ def test_size_mode_hides_dpi_and_exports_under_cap_with_publication_preset(png, 
         assert window.dpi.isHidden()
         assert not window.max_mib.isHidden()
         assert window.settings().target_dpi == 300
-        window.destination.setText(str(tmp_path / "size-output"))
+        output = tmp_path / "size-output"
+        output.mkdir()
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(output))
         window._export()
         spin(app, lambda: window.exporter is None)
         outputs = list((tmp_path / "size-output").glob("*.jpg"))
@@ -665,7 +671,7 @@ def test_crashed_export_reports_failure_and_restores_controls(png, tmp_path, app
     window = MainWindow()
     try:
         window._asset_loaded(probe(png))
-        window.destination.setText(str(tmp_path / "exports"))
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(tmp_path))
         window._export()
         spin(app, lambda: window.exporter is None)
         assert "저장 실패" in window.status.text()
@@ -724,7 +730,6 @@ def test_selection_contrast_on_dark_host_palette(app, dark_mode):
         for widget in (
             window.table,
             window.mode.view(),
-            window.destination,
             window.dpi.lineEdit(),
             window.log,
         ):
@@ -785,16 +790,17 @@ def test_file_accessibility_rows_survive_updates_and_removal(app):
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def test_print_canvas_drag_resize_linked_photo_dimensions_and_export(png, tmp_path, app):
+def test_print_canvas_drag_resize_linked_photo_dimensions_and_export(
+    png, tmp_path, app, monkeypatch
+):
     from image_mody.print_dialog import PrintDialog
 
     window = MainWindow()
     window._asset_loaded(probe(png))
+    window.navigation[2].click()
     window.debounce.stop()
     assert window.print_button.isEnabled()
-    dialog = PrintDialog(
-        window.assets[0], tmp_path / "printed", parent=window, preview=png.read_bytes()
-    )
+    dialog = PrintDialog(window.assets[0], parent=window, preview=png.read_bytes())
     try:
         dialog.show()
         app.processEvents()
@@ -816,10 +822,19 @@ def test_print_canvas_drag_resize_linked_photo_dimensions_and_export(png, tmp_pa
         dialog.format.setCurrentIndex(dialog.format.findData("photo"))
         dialog.width.setValue(150)
         assert dialog.height.value() == 100 and not dialog.canvas.isEnabled()
-        dialog.save.click()
-        spin(app, lambda: dialog.export_worker is None)
-        assert dialog.saved and dialog.saved.output.suffix == ".png"
-        out = probe(dialog.saved.output)
+        dialog.apply_button.click()
+        assert dialog.layout_result
+        window._apply_print_layout(window.assets[0], dialog.layout_result)
+        assert "150 × 100 mm" in window.steps_label.text()
+        assert not list(tmp_path.glob("*_print.png"))
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: ("", ""))
+        window.export_button.click()
+        assert window.exporter is None
+        output = tmp_path / "Chosen image.png"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(output), ""))
+        window.export_button.click()
+        spin(app, lambda: window.exporter is None)
+        out = probe(output)
         assert out.width == 720 and out.width / out.dpi_x * 25.4 == pytest.approx(150, abs=0.035)
     finally:
         dialog.close()
@@ -827,3 +842,66 @@ def test_print_canvas_drag_resize_linked_photo_dimensions_and_export(png, tmp_pa
         dialog.deleteLater()
         window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, monkeypatch):
+    import pikepdf
+
+    from image_mody.edits import ImageEdits
+    from image_mody.paper import PT_PER_MM
+    from image_mody.print_color import DEFAULT_CMYK
+    from image_mody.print_dialog import PrintDialog
+
+    original = png.read_bytes()
+    window = MainWindow()
+    dialog = None
+    try:
+        window._asset_loaded(probe(png))
+        window._apply_edits(window.selected_asset(), ImageEdits(width=360, height=240))
+        window.navigation[2].click()
+        assert not window.export_button.isEnabled()
+        dialog = PrintDialog(window.selected_asset(), parent=window, preview=original)
+        dialog.preset.setCurrentText("A0")
+        dialog.color.setCurrentIndex(dialog.color.findData("cmyk"))
+        assert dialog.color_panel.isHidden()
+        dialog.apply_button.click()
+        asset = window.selected_asset()
+        window._apply_print_layout(asset, dialog.layout_result)
+        assert window.export_button.isEnabled()
+        assert not list(tmp_path.glob("*.pdf"))
+        window.navigation[0].click()
+        steps = window.steps_label.text()
+        assert steps.index("사진 편집") < steps.index("A0") < steps.index("파일 압축")
+        window.dpi.setValue(8)
+        window._start_estimate()
+        spin(app, lambda: window.estimator is None)
+        assert window.trial_cache
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: "")
+        window.export_button.click()
+        assert window.exporter is None and not list(tmp_path.glob("*.pdf"))
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(tmp_path))
+        window.export_button.click()
+        spin(app, lambda: window.exporter is None)
+        compressed = tmp_path / f"{png.stem}_small.pdf"
+        assert compressed.read_bytes() == window.trial_cache.path.read_bytes()
+
+        window.navigation[1].click()
+        merged = tmp_path / "Chosen merge.pdf"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(merged), ""))
+        window.export_button.click()
+        spin(app, lambda: window.exporter is None)
+        for output in (compressed, merged):
+            with pikepdf.open(output) as pdf:
+                page = pdf.pages[0]
+                sizes = [float(v) / PT_PER_MM for v in page.MediaBox]
+                assert sizes == pytest.approx([0, 0, 841, 1189])
+                image = next(iter(page.Resources.XObject.values()))
+                assert image.ColorSpace[1].read_bytes() == DEFAULT_CMYK.read_bytes()
+        assert png.read_bytes() == original
+        window.remove_print.click()
+        assert window.selected_asset().print_layout is None
+        assert window.selected_asset().edits.active
+    finally:
+        if dialog:
+            dialog.deleteLater()
+        dispose(window, app)

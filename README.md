@@ -38,7 +38,7 @@ The app currently uses Korean labels. The steps below show the labels to look fo
 1. Drop in your files or use **파일 추가** (Add files) or **폴더 추가** (Add folder). Common inputs include JPEG, PNG, HEIC, TIFF, BMP, WebP, AVIF, and PDF.
 2. Choose **파일 압축** (Compress files). Use **DPI 지정** to change resolution while keeping the print size, or **최대 파일 크기** to set a size limit for each output. In size-limit mode, Image Mody adjusts quality and resolution together.
 3. Select a file to see an estimate. Click **결과 확인** (Check result) to run a trial compression and see the actual size and DPI before saving.
-4. Choose an output folder and click **저장** (Save). Image Mody writes new files with a `_small` suffix and leaves your originals in place.
+4. Click **저장…** (Save) and choose a folder in the system dialog. Image Mody writes new files with a `_small` suffix.
 
 The default quality preset is **균형** (Balanced). Output format and metadata options are under **고급 설정** (Advanced settings). Files stay on your device throughout.
 
@@ -50,13 +50,13 @@ Apply the edit to return to the list. You can reopen it to make changes before s
 
 ## Set the print size
 
-Select a file and click **인쇄 크기…** (Print size). The panel shows its current dimensions in millimetres. Select a paper size from A0 to A6, pick a photo size, or enter your own dimensions. Drag the artwork to move it and drag a corner to scale it. **전체 맞춤** shows the whole page. **가득 채우기** fills the sheet and previews the crop.
+Select a file, choose **인쇄 크기** (Print size) in the sidebar, and open **배치 설정…** (Layout). Pick a paper size or enter dimensions in millimetres. Drag the artwork to move it and drag a corner to scale it. **전체 맞춤** fits the whole page. **가득 채우기** fills the sheet and previews the crop.
 
-Click **사본 저장** to write a new file. For a JPEG, PNG, or TIFF, choose **인쇄 크기만 변경** to set its print dimensions while keeping its encoded pixels and original format. A PDF or TIFF print layout can include margins. Enlarging a photo keeps its pixels and lowers its effective print PPI, shown under the preview.
+Click **적용** (Apply) to add the layout to that file's steps. Choose **파일 압축** or **PDF로 합치기** to continue from the layout, or click **인쇄 사본 저장…** to save the layout directly. For a JPEG, PNG, or TIFF, **인쇄 크기만 변경** sets the print dimensions while keeping the encoded pixels and file format.
 
 PDF sizing uses an incremental update. The original file stays at the beginning of the copy. Text, fonts and embedded pictures retain their detail, and supported links and form fields follow the artwork. Signed documents and features such as scripted forms are checked before export.
 
-**색상 관리** (Color management) defaults to keeping the original colors. To convert, choose sRGB or supply the press's CMYK ICC profile. Untagged input needs an explicit source assignment. Conversion covers photos and ordinary PDF text, paths, images and forms. Complex print PDFs with output intents, spot colors, shadings or transparency groups can be sized with their existing colors.
+**색상** (Color) defaults to keeping the original colors. Select **CMYK** to use the bundled APTEC coated-offset profile or choose your own ICC under **고급 색상 설정** (Advanced color settings). Embedded input profiles take priority. Untagged RGB and gray default to sRGB. Complex print PDFs with output intents, spot colors, shadings or transparency groups can be sized with their existing colors.
 
 ## Combine files into a PDF
 

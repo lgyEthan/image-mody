@@ -7,3 +7,7 @@ were copied. check.svg and chevron.svg are simple original geometric controls.
 selftest.heic: original, synthetic 720 x 480 geometric landscape generated for
 codec verification. Contains no photograph, person, location, or capture metadata.
 The HEIC encoder is used only to create this fixture; it is not needed at runtime.
+
+APTEC_Offset_Coated_LinearCTV_2025.icc is the unmodified ICC Registry download.
+https://registry.color.org/profile-registry/APTEC_Offset_Coated_LinearCTV_2025
+SHA-256 2a0a26387276046dc129d4330a7a45542b736c8640e3ec4cb74df809c5ccfb0e

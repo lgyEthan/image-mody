@@ -4,8 +4,13 @@ import math
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from threading import Event
+from typing import TYPE_CHECKING
 
 from .edits import ImageEdits, crop_layout, edited_size
+
+if TYPE_CHECKING:
+    from .paper import Paper
+    from .print_color import ColorChoice
 
 
 class CompressionError(Exception):
@@ -63,6 +68,21 @@ class Settings:
 
 
 @dataclass(frozen=True)
+class PrintLayout:
+    paper: Paper
+    reference_dpi: float
+    output: str
+    colors: ColorChoice | None
+    source_stamp: tuple
+    preset: str = ""
+
+    def extension(self, source: Path) -> str:
+        if self.output == "photo":
+            return source.suffix
+        return ".tif" if self.output == "tiff" else ".pdf"
+
+
+@dataclass(frozen=True)
 class Asset:
     path: Path
     format: str
@@ -77,6 +97,7 @@ class Asset:
     page_sizes: tuple[tuple[float, float], ...] = ()
     orientation: int = 1
     edits: ImageEdits = field(default_factory=ImageEdits)
+    print_layout: PrintLayout | None = None
 
     @property
     def is_pdf(self) -> bool:
@@ -130,11 +151,15 @@ class SavedResult:
     warnings: list[str] = field(default_factory=list)
 
 
+def file_stamp(path: Path) -> tuple:
+    stat = path.stat()
+    return stat.st_size, stat.st_mtime_ns, stat.st_ino
+
+
 def source_fingerprints(assets: list[Asset]) -> tuple:
     return tuple(
-        (str(asset.path), stat.st_size, stat.st_mtime_ns, stat.st_ino, asset.edits)
+        (str(asset.path), *file_stamp(asset.path), asset.edits, asset.print_layout)
         for asset in assets
-        for stat in (asset.path.stat(),)
     )
 
 

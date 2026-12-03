@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "image-mody"
-version = "1.0.0"
+version = "1.0.1"
 description = "Offline image and PDF compression with a measurable resolution budget"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -32,7 +32,7 @@ image-mody-cli = "image_mody.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-image_mody = ["assets/*.svg", "assets/*.heic", "assets/*.txt"]
+image_mody = ["assets/*.svg", "assets/*.heic", "assets/*.icc", "assets/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

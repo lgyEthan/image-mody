@@ -19,10 +19,10 @@ from PySide6.QtWidgets import (
 )
 
 from .controls import SettingComboBox, SettingDoubleSpinBox, SettingSpinBox
-from .models import source_fingerprints
+from .models import CompressionError, PrintLayout, file_stamp
 from .paper import PAPERS, Paper, source_mm
 from .print_canvas import PrintCanvas
-from .print_color import ColorChoice
+from .print_color import ColorChoice, read_profile
 from .workers import PrintWorker
 
 
@@ -48,7 +48,7 @@ def size_label(size):
 
 
 class PrintDialog(QDialog):
-    def __init__(self, asset, folder, reference=300, parent=None, *, preview=None):
+    def __init__(self, asset, reference=300, parent=None, *, preview=None):
         super().__init__(parent)
         self.setWindowFlags(
             Qt.WindowType.Dialog
@@ -59,10 +59,12 @@ class PrintDialog(QDialog):
         )
         self.setWindowTitle(f"인쇄 크기 — {asset.path.name}")
         self.resize(920, 640)
-        self.asset, self.folder, self.reference = asset, Path(folder), reference
-        self.source_stamp = source_fingerprints([asset])
-        self.saved = None
-        self.preview_worker = self.export_worker = None
+        previous = asset.print_layout
+        self.asset = asset
+        self.reference = previous.reference_dpi if previous else reference
+        self.source_stamp = previous.source_stamp if previous else file_stamp(asset.path)
+        self.layout_result = None
+        self.preview_worker = None
         self.cache = {}
         if preview:
             self.cache[0] = preview
@@ -143,27 +145,32 @@ class PrintDialog(QDialog):
             ):
                 self.format.addItem(f"{asset.format} · 인쇄 크기만 변경", "photo")
         output_form = QFormLayout()
-        output_form.addRow("저장 형식", self.format)
+        output_form.addRow("배치 형식", self.format)
         side.addLayout(output_form)
         if asset.is_pdf and asset.frames > 1:
             side.addWidget(caption(f"같은 용지·배치 설정을 전체 {asset.frames}쪽에 적용합니다."))
-        self.advanced = QPushButton("색상 관리")
+        self.color = SettingComboBox()
+        self.color.addItem("원본 유지", None)
+        self.color.addItem("sRGB", "srgb")
+        self.color.addItem("CMYK", "cmyk")
+        output_form.addRow("색상", self.color)
+        self.color_hint = caption("")
+        side.addWidget(self.color_hint)
+        self.advanced = QPushButton("고급 색상 설정")
         self.advanced.setCheckable(True)
         self.advanced.setObjectName("subtle")
         side.addWidget(self.advanced, 0, Qt.AlignmentFlag.AlignLeft)
         self.color_panel = QWidget()
         cf = QFormLayout(self.color_panel)
         cf.setContentsMargins(0, 0, 0, 0)
-        self.color = SettingComboBox()
-        self.color.addItem("원본 유지", None)
-        self.color.addItem("sRGB로 변환", "srgb")
-        self.color.addItem("CMYK로 변환", "cmyk")
-        cf.addRow("색상", self.color)
-        self.output_icc = QPushButton("출력 ICC 선택…")
+        self.output_icc = QPushButton("다른 ICC 선택…")
         self.input_icc = QPushButton("입력 ICC 선택…")
-        cf.addRow("인쇄 프로파일", self.output_icc)
-        cf.addRow("ICC 없는 원본", self.input_icc)
+        cf.addRow("출력 ICC", self.output_icc)
+        cf.addRow("입력 ICC", self.input_icc)
+        self.reset_profiles = QPushButton("기본 프로파일 사용")
+        cf.addRow(self.reset_profiles)
         self.assume = QCheckBox("미지정 RGB·회색은 sRGB로 해석")
+        self.assume.setChecked(True)
         cf.addRow(self.assume)
         self.intent = SettingComboBox()
         for name, value in (("상대 색도", 1), ("지각", 0), ("절대 색도", 3), ("채도", 2)):
@@ -172,9 +179,6 @@ class PrintDialog(QDialog):
         self.bpc = QCheckBox("검은점 보정")
         self.bpc.setChecked(True)
         cf.addRow(self.bpc)
-        cf.addRow(
-            caption("색상 변환은 저장할 때 적용됩니다. 위 미리보기는 인쇄 배치를 보여줍니다.")
-        )
         self.color_form = cf
         side.addWidget(self.color_panel)
         self.color_panel.hide()
@@ -185,23 +189,20 @@ class PrintDialog(QDialog):
         outer.addWidget(self.message)
         bottom = QHBoxLayout()
         outer.addLayout(bottom)
-        self.choose = QPushButton()
-        self._folder_label()
-        bottom.addWidget(self.choose)
         bottom.addStretch()
-        self.close_button = QPushButton("닫기")
-        self.save = QPushButton("사본 저장")
-        self.save.setObjectName("primary")
-        self.save.setDefault(True)
+        self.close_button = QPushButton("취소")
+        self.apply_button = QPushButton("적용")
+        self.apply_button.setObjectName("primary")
+        self.apply_button.setDefault(True)
         bottom.addWidget(self.close_button)
-        bottom.addWidget(self.save)
+        bottom.addWidget(self.apply_button)
         self.advanced.toggled.connect(self.color_panel.setVisible)
         self.format.currentIndexChanged.connect(self._format_changed)
         self.color.currentIndexChanged.connect(self._color_rows)
         self.output_icc.clicked.connect(lambda: self._choose_profile(True))
         self.input_icc.clicked.connect(lambda: self._choose_profile(False))
-        self.choose.clicked.connect(self._choose_folder)
-        self.save.clicked.connect(self._save)
+        self.reset_profiles.clicked.connect(self._reset_profiles)
+        self.apply_button.clicked.connect(self._apply)
         self.close_button.clicked.connect(self.reject)
         self.page.valueChanged.connect(self._select_page)
         self.preset.currentIndexChanged.connect(self._preset)
@@ -216,35 +217,67 @@ class PrintDialog(QDialog):
         self.fill.clicked.connect(self._fill)
         self._color_rows()
         self._preset()
+        if previous:
+            self._restore(previous)
         self._select_page(1)
 
-    def _folder_label(self):
-        self.choose.setText(f"저장 폴더 · {self.folder.name or self.folder}")
-        self.choose.setToolTip(str(self.folder))
-
-    def _choose_folder(self):
-        name = QFileDialog.getExistingDirectory(self, "인쇄 사본 저장 폴더", str(self.folder))
-        if name:
-            self.folder = Path(name)
-            self._folder_label()
+    def _restore(self, layout):
+        self.format.setCurrentIndex(self.format.findData(layout.output))
+        self.direction.setCurrentIndex(int(layout.paper.width_mm > layout.paper.height_mm))
+        self.preset.setCurrentText(layout.preset or "사용자 지정")
+        with QSignalBlocker(self.width), QSignalBlocker(self.height):
+            self.width.setValue(layout.paper.width_mm)
+            self.height.setValue(layout.paper.height_mm)
+        self._update(layout.paper)
+        if layout.colors:
+            choice = layout.colors
+            self.output_profile, self.input_profile = choice.output_profile, choice.input_profile
+            self.assume.setChecked(choice.assume_srgb)
+            self.intent.setCurrentIndex(self.intent.findData(choice.intent))
+            self.bpc.setChecked(choice.black_point)
+            self.color.setCurrentIndex(self.color.findData(choice.target))
+        self._color_rows()
 
     def _choose_profile(self, output):
         path, _ = QFileDialog.getOpenFileName(
             self, "ICC 프로파일 선택", "", "ICC (*.icc *.icm *.ICC *.ICM)"
         )
         if path:
+            try:
+                data = Path(path).read_bytes()
+                _, mode = read_profile(data)
+                if output and mode != "CMYK":
+                    raise CompressionError("출력에는 CMYK ICC 프로파일을 선택하세요.")
+            except (CompressionError, OSError) as exc:
+                self._message(str(exc))
+                return
             if output:
-                self.output_profile = Path(path)
-                self.output_icc.setText(self.output_profile.name)
+                self.output_profile = data
             else:
-                self.input_profile = Path(path)
-                self.input_icc.setText(self.input_profile.name)
+                self.input_profile = data
+            self._message("")
+            self._color_rows()
+
+    def _reset_profiles(self):
+        self.output_profile = self.input_profile = None
+        self._color_rows()
 
     def _color_rows(self):
         mode = self.color.currentData()
+        self.advanced.setVisible(mode is not None and self.format.currentData() != "photo")
+        self.color_panel.setVisible(mode is not None and self.advanced.isChecked())
         self.color_form.setRowVisible(self.output_icc, mode == "cmyk")
-        for widget in (self.input_icc, self.assume, self.intent, self.bpc):
-            self.color_form.setRowVisible(widget, mode is not None)
+        self.reset_profiles.setVisible(bool(self.input_profile or self.output_profile))
+        self.output_icc.setText(
+            "지정한 출력 ICC 변경…" if self.output_profile else "다른 ICC 선택…"
+        )
+        self.input_icc.setText("지정한 입력 ICC 변경…" if self.input_profile else "입력 ICC 선택…")
+        self.color_hint.setText(
+            ("지정한 출력 ICC" if self.output_profile else "기본 프로파일 · APTEC 코팅지")
+            if mode == "cmyk"
+            else ""
+        )
+        self.color_hint.setVisible(mode == "cmyk")
 
     def _preset(self):
         custom = self.preset.currentText() not in PAPERS
@@ -292,14 +325,16 @@ class PrintDialog(QDialog):
         native = self.format.currentData() == "photo"
         self.preset.setEnabled(not native)
         self.paper_form.setRowVisible(self.zoom, not native)
-        for control in (self.fit, self.fill, self.advanced):
+        for control in (self.fit, self.fill):
             control.setVisible(not native)
+        self.color.setEnabled(not native)
         self.canvas.setEnabled(not native)
         if native:
             self.advanced.setChecked(False)
             self.color.setCurrentIndex(0)
             self.preset.setCurrentText("원본 비율")
             self._custom("width")
+        self._color_rows()
         self.hint.setText(
             "한쪽 길이를 입력하면 다른 쪽이 원본 비율에 맞춰집니다. 픽셀과 파일 형식을 유지합니다."
             if native
@@ -399,15 +434,16 @@ class PrintDialog(QDialog):
         self.message.setText(message)
         self.message.setVisible(bool(message))
 
-    def _save(self):
-        if self.export_worker:
+    def _apply(self):
+        try:
+            if file_stamp(self.asset.path) != self.source_stamp:
+                raise CompressionError("미리본 뒤 원본 파일이 변경되었습니다. 다시 불러오세요.")
+        except (CompressionError, OSError) as exc:
+            self._message(str(exc))
             return
         mode = self.color.currentData()
         choice = None
         if mode:
-            if mode == "cmyk" and self.output_profile is None:
-                self._message("인쇄소에서 지정한 출력 ICC 프로파일을 선택하세요.")
-                return
             choice = ColorChoice(
                 mode,
                 self.output_profile,
@@ -416,55 +452,18 @@ class PrintDialog(QDialog):
                 self.intent.currentData(),
                 self.bpc.isChecked(),
             )
-        settings = dict(
-            paper=self.paper,
-            source_stamp=self.source_stamp,
-            reference_dpi=self.reference,
-            output=self.format.currentData(),
-            colors=choice,
+        self.layout_result = PrintLayout(
+            self.paper,
+            self.reference,
+            self.format.currentData(),
+            choice,
+            self.source_stamp,
+            self.preset.currentText(),
         )
-        self.export_worker = PrintWorker(
-            "print-export", [self.asset], settings, self, folder=self.folder
-        )
-        self._message("인쇄 사본 저장 중…")
-        self._busy(True)
-        self.export_worker.ready.connect(self._saved)
-        self.export_worker.failed.connect(self._message)
-        self.export_worker.finished.connect(self._export_finished)
-        self.export_worker.start()
-
-    def _saved(self, result):
-        self.saved = result
-
-    def _busy(self, active):
-        for widget in (
-            self.choose,
-            self.close_button,
-            self.save,
-            self.panel,
-            self.canvas,
-            self.page,
-        ):
-            widget.setEnabled(not active)
-
-    def _export_finished(self):
-        self.export_worker.deleteLater()
-        self.export_worker = None
-        self._busy(False)
-        self.canvas.setEnabled(self.format.currentData() != "photo")
-        if self.saved:
-            self.done(QDialog.DialogCode.Accepted)
+        self.accept()
 
     def done(self, result):
-        if self.export_worker:
-            return
         if self.preview_worker:
             self.preview_worker.cancel.set()
             self.preview_worker.wait()
         super().done(result)
-
-    def closeEvent(self, event):
-        if self.export_worker:
-            event.ignore()
-        else:
-            super().closeEvent(event)

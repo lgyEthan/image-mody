@@ -5,7 +5,9 @@ from __future__ import annotations
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
+import pikepdf
 from PIL import Image
 
 from . import __version__
@@ -64,7 +66,7 @@ def run(report_path: Path | None = None) -> int:
                 raise RuntimeError("PDF merge/render failed")
             record("PDF")
         from PySide6.QtCore import QCoreApplication, QEvent
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QFileDialog
 
         from .app import MainWindow, configure_theme
         from .editor import EditorDialog
@@ -96,21 +98,34 @@ def run(report_path: Path | None = None) -> int:
             record("GUI_preview_process")
             asset = window.assets[0]
             from .paper import PT_PER_MM
+            from .print_color import DEFAULT_CMYK
             from .print_dialog import PrintDialog
 
-            layout = PrintDialog(
-                asset, root / "print", parent=window, preview=window.preview_cache.get(asset)
-            )
+            window.navigation[2].click()
+            layout = PrintDialog(asset, parent=window, preview=window.preview_cache.get(asset))
             layout.preset.setCurrentText("A0")
+            layout.color.setCurrentIndex(layout.color.findData("cmyk"))
             layout.show()
-            layout.save.click()
-            wait_for(lambda: layout.export_worker is None)
-            if (
-                not layout.saved
-                or abs(probe(layout.saved.output).page_sizes[0][0] / PT_PER_MM - 841) > 0.00001
-            ):
-                raise RuntimeError("Printing a photo on A0 failed")
+            layout.apply_button.click()
+            if layout.layout_result is None:
+                raise RuntimeError("Applying the print layout failed")
+            window._apply_print_layout(asset, layout.layout_result)
             layout.deleteLater()
+            window.navigation[0].click()
+            window.dpi.setValue(12)
+            print_output = root / "print"
+            print_output.mkdir()
+            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(print_output)):
+                window._export()
+            wait_for(lambda: window.exporter is None)
+            with pikepdf.open(print_output / "input_small.pdf") as pdf:
+                page = pdf.pages[0]
+                ink = page.Resources.XObject.Im0.ColorSpace[1]
+                if abs(float(page.MediaBox[2]) / PT_PER_MM - 841) > 0.00001:
+                    raise RuntimeError("Compression changed the A0 layout")
+                if int(ink.N) != 4 or ink.read_bytes() != DEFAULT_CMYK.read_bytes():
+                    raise RuntimeError("Compression changed the CMYK profile")
+            window._apply_print_layout(window.assets[0], None)
             record("GUI_print_layout")
             editor = EditorDialog(asset, window, preview_data=window.preview_cache.get(asset))
             editor.show()
@@ -141,8 +156,10 @@ def run(report_path: Path | None = None) -> int:
             if "목표 용량 충족" not in window.estimate_detail.text():
                 raise RuntimeError(f"Byte budget trial failed: {window.estimate_detail.text()}")
             record("GUI_size_process")
-            window.destination.setText(str(root / "output"))
-            window._export()
+            output = root / "output"
+            output.mkdir()
+            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(output)):
+                window._export()
             wait_for(lambda: window.exporter is None)
             outputs = list((root / "output").glob("*.jpg"))
             if len(outputs) != 1 or outputs[0].stat().st_size > 8000:

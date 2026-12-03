@@ -2,37 +2,45 @@ from __future__ import annotations
 
 import os
 import tempfile
+from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
-from .imaging import compress_image
+from .imaging import compress_image, probe
 from .models import (
     Asset,
     CompressionError,
     Encoded,
+    PrintLayout,
     SavedResult,
     Settings,
     TrialCache,
     check_cancel,
+    file_stamp,
     human_bytes,
     source_fingerprints,
 )
 from .pdf import compress_pdf, merge_pdf
 
 
-def atomic_output(folder: Path, stem: str, extension: str, data: bytes) -> Path:
-    """Reserve a unique name before publishing a fully written file, never overwrite input."""
+def atomic_output(
+    folder: Path, stem: str, extension: str, data: bytes, *, destination: Path | None = None
+) -> Path:
+    """Publish a complete file, reserving a unique name for folder exports."""
     folder.mkdir(parents=True, exist_ok=True)
-    index = 0
-    while True:
-        suffix = f"_{index}" if index else ""
-        destination = folder / f"{stem}{suffix}{extension}"
-        try:
-            fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-            os.close(fd)
-            break
-        except FileExistsError:
-            index += 1
+    reserved = destination is None
+    if reserved:
+        index = 0
+        while True:
+            suffix = f"_{index}" if index else ""
+            destination = folder / f"{stem}{suffix}{extension}"
+            try:
+                fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+                os.close(fd)
+                break
+            except FileExistsError:
+                index += 1
     temp = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -44,7 +52,8 @@ def atomic_output(folder: Path, stem: str, extension: str, data: bytes) -> Path:
             os.fsync(stream.fileno())
         os.replace(temp, destination)
     except BaseException:
-        destination.unlink(missing_ok=True)
+        if reserved:
+            destination.unlink(missing_ok=True)
         raise
     finally:
         if temp:
@@ -60,12 +69,47 @@ def require_target(result: Encoded) -> None:
         )
 
 
+def check_destination(destination: Path, assets: list[Asset]) -> None:
+    for asset in assets:
+        if destination.resolve() == asset.path.resolve() or (
+            destination.exists() and destination.samefile(asset.path)
+        ):
+            raise CompressionError("원본과 다른 파일 이름을 선택하세요.")
+
+
+@contextmanager
+def print_input(asset, result):
+    with tempfile.TemporaryDirectory(prefix="image-mody-print-") as directory:
+        path = Path(directory) / (asset.path.stem + result.extension)
+        path.write_bytes(result.data)
+        yield probe(path)
+
+
 def measure(asset: Asset, settings: Settings, cancel: Event | None = None) -> Encoded:
+    if asset.print_layout:
+        result = render_print(asset, asset.print_layout, cancel)
+        if result.extension.lower() == ".pdf":
+            return compress_pdf(result.data, settings, cancel)
+        with print_input(asset, result) as prepared:
+            return compress_image(prepared, replace(settings, print_width_mm=None), cancel)
     return (
         compress_pdf(asset.path, settings, cancel)
         if asset.is_pdf
         else compress_image(asset, settings, cancel)
     )
+
+
+def measure_merged(assets, settings, cancel=None, progress=None):
+    with ExitStack() as stack:
+        fixed_sizes = set()
+        prepared = []
+        for asset in assets:
+            if asset.print_layout:
+                result = render_print(asset, asset.print_layout, cancel)
+                asset = stack.enter_context(print_input(asset, result))
+                fixed_sizes.add(asset.path)
+            prepared.append(asset)
+        return merge_pdf(prepared, settings, cancel, progress, fixed_sizes=fixed_sizes)
 
 
 def save_asset(
@@ -100,16 +144,19 @@ def save_merged(
     cancel: Event | None = None,
     progress=None,
     cached: TrialCache | None = None,
+    destination: Path | None = None,
 ) -> SavedResult:
     if Path(name).name != name or name in {"", ".", ".."}:
         raise CompressionError("병합 파일 이름에는 폴더 경로를 넣을 수 없습니다.")
-    result = (cached.read(assets, settings, True) if cached else None) or merge_pdf(
+    if destination is not None:
+        check_destination(destination, assets)
+    result = (cached.read(assets, settings, True) if cached else None) or measure_merged(
         assets, settings, cancel, progress
     )
     require_target(result)
     check_cancel(cancel)
     stem = Path(name).stem if name.lower().endswith(".pdf") else name
-    path = atomic_output(folder, stem, ".pdf", result.data)
+    path = atomic_output(folder, stem, ".pdf", result.data, destination=destination)
     return SavedResult(
         assets[0].path,
         path,
@@ -118,6 +165,42 @@ def save_merged(
         result.dpi_x,
         result.warnings,
     )
+
+
+def render_print(asset, layout: PrintLayout, cancel=None) -> Encoded:
+    from .print_image import print_image
+    from .print_pdf import layout_pdf
+
+    stamp = file_stamp(asset.path)
+    if layout.source_stamp != stamp:
+        raise CompressionError("미리본 뒤 원본 파일이 변경되었습니다. 목록에서 다시 불러오세요.")
+    check_cancel(cancel)
+    if asset.is_pdf:
+        if layout.output != "pdf":
+            raise CompressionError("PDF 인쇄 배치는 PDF로 저장합니다.")
+        data = layout_pdf(asset.path.read_bytes(), layout.paper, layout.colors)
+    elif layout.output == "photo":
+        from .photo_density import set_photo_density
+
+        if layout.colors:
+            raise CompressionError("색상 변환은 PDF 또는 TIFF 배치에서 사용할 수 있습니다.")
+        data = set_photo_density(asset, layout.paper)
+    else:
+        data = print_image(asset, layout.paper, layout.reference_dpi, layout.output, layout.colors)
+    check_cancel(cancel)
+    if file_stamp(asset.path) != stamp:
+        raise CompressionError("배치 중 원본 파일이 변경되었습니다. 다시 불러오세요.")
+    return Encoded(data, layout.extension(asset.path))
+
+
+def save_print_layout(asset, layout, folder, cancel=None, destination=None) -> SavedResult:
+    if destination is not None:
+        check_destination(destination, [asset])
+    result = render_print(asset, layout, cancel)
+    path = atomic_output(
+        folder, f"{asset.path.stem}_print", result.extension, result.data, destination=destination
+    )
+    return SavedResult(asset.path, path, asset.size_bytes, result.size_bytes, None)
 
 
 def save_print(
@@ -130,32 +213,7 @@ def save_print(
     cancel=None,
     source_stamp=None,
 ):
-    from .print_image import print_image
-    from .print_pdf import layout_pdf
-
-    stamp = source_fingerprints([asset])
-    if source_stamp is not None and stamp != source_stamp:
+    if source_stamp is not None and source_stamp != source_fingerprints([asset]):
         raise CompressionError("미리본 뒤 원본 파일이 변경되었습니다. 목록에서 다시 불러오세요.")
-    check_cancel(cancel)
-    if asset.is_pdf:
-        if output != "pdf":
-            raise CompressionError("PDF 인쇄 배치는 PDF로 저장합니다.")
-        data = layout_pdf(asset.path.read_bytes(), paper, colors)
-    elif output == "photo":
-        from .photo_density import set_photo_density
-
-        if colors:
-            raise CompressionError("색상 변환은 PDF 또는 TIFF 배치에서 사용할 수 있습니다.")
-        data = set_photo_density(asset, paper)
-    else:
-        data = print_image(asset, paper, reference_dpi, output, colors)
-    check_cancel(cancel)
-    if source_fingerprints([asset]) != stamp:
-        raise CompressionError("배치 중 원본 파일이 변경되었습니다. 다시 불러오세요.")
-    path = atomic_output(
-        folder,
-        f"{asset.path.stem}_print",
-        asset.path.suffix if output == "photo" else ".tif" if output == "tiff" else ".pdf",
-        data,
-    )
-    return SavedResult(asset.path, path, asset.size_bytes, len(data), None)
+    layout = PrintLayout(paper, reference_dpi, output, colors, file_stamp(asset.path))
+    return save_print_layout(asset, layout, folder, cancel)

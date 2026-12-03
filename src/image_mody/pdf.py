@@ -499,6 +499,8 @@ def merge_pdf(
     settings: Settings,
     cancel: Event | None = None,
     progress=None,
+    *,
+    fixed_sizes=(),
 ) -> Encoded:
     from .imaging import encode_pixels, image_asset, load_image
 
@@ -539,13 +541,16 @@ def merge_pdf(
                 )
             if asset.frames > 1 and asset.edits.active:
                 raise CompressionError("편집은 단일 이미지에만 적용할 수 있습니다.")
+            frame_settings = (
+                replace(settings, print_width_mm=None) if asset.path in fixed_sizes else settings
+            )
             for frame in range(asset.frames):
                 check_cancel(cancel)
                 current = image_asset(asset.path, frame) if frame else asset
                 im, image_notes = load_image(current, frame)
                 notes.extend(image_notes)
                 try:
-                    inches = current.inches(settings)
+                    inches = current.inches(frame_settings)
                     if _append_raster_page(merged, im, inches):
                         continue
                     fmt = "tiff" if im.mode == "CMYK" or im.mode in {"F", "I"} else "png"

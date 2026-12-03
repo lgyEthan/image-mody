@@ -178,9 +178,28 @@ class Exporter(ProcessWorker):
     failed = Signal(str)
     completed = Signal(object, object, bool)
 
-    def __init__(self, assets, settings, folder, merge_name, parent=None, cached=None):
+    def __init__(
+        self,
+        assets,
+        settings,
+        folder,
+        merge_name,
+        parent=None,
+        cached=None,
+        *,
+        print_only=False,
+        destination=None,
+    ):
         super().__init__(
-            "export", assets, settings, parent, folder=folder, merge_name=merge_name, cached=cached
+            "export",
+            assets,
+            settings,
+            parent,
+            folder=folder,
+            merge_name=merge_name,
+            cached=cached,
+            print_only=print_only,
+            destination=destination,
         )
         self.results, self.errors = [], []
         self.received_completion = False

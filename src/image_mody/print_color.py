@@ -16,13 +16,14 @@ from .paper import inherited
 DEVICE = {"/DeviceGray": "L", "/DeviceRGB": "RGB", "/DeviceCMYK": "CMYK"}
 CHANNELS = {"L": 1, "RGB": 3, "CMYK": 4}
 SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+DEFAULT_CMYK = Path(__file__).with_name("assets") / "APTEC_Offset_Coated_LinearCTV_2025.icc"
 
 
 @dataclass(frozen=True)
 class ColorChoice:
     target: str  # srgb or cmyk
-    output_profile: Path | None = None
-    input_profile: Path | None = None
+    output_profile: Path | bytes | None = None
+    input_profile: Path | bytes | None = None
     assume_srgb: bool = False
     intent: int = 1
     black_point: bool = True
@@ -42,16 +43,18 @@ class ColorTransform:
         self.choice = choice
         if choice.target == "srgb":
             self.data = SRGB
-        elif choice.target == "cmyk" and choice.output_profile is not None:
-            self.data = choice.output_profile.read_bytes()
+        elif choice.target == "cmyk":
+            profile = choice.output_profile or DEFAULT_CMYK
+            self.data = profile.read_bytes() if isinstance(profile, Path) else profile
         else:
-            raise CompressionError("인쇄소에서 지정한 CMYK 출력 ICC 프로파일을 선택하세요.")
+            raise CompressionError("출력 색상 모드를 확인하세요.")
         if choice.intent not in range(4):
             raise CompressionError("렌더링 인텐트를 확인하세요.")
         self.profile, self.mode = read_profile(self.data)
         if self.mode != ("RGB" if choice.target == "srgb" else "CMYK"):
             raise CompressionError("출력 ICC의 채널이 선택한 색상 모드와 다릅니다.")
-        self.fallback = choice.input_profile.read_bytes() if choice.input_profile else None
+        profile = choice.input_profile
+        self.fallback = profile.read_bytes() if isinstance(profile, Path) else profile
         self.cache = {}
         self.swatches = {}
         self.vector_transforms = {}
@@ -137,7 +140,8 @@ def convert_pdf_colors(pdf, rev, choice):
     from .print_pdf import numbers
 
     cms = ColorTransform(choice)
-    output = rev.stream(cms.data)
+    output = rev.stream(b"")
+    output.write(zlib.compress(cms.data), filter=p.Name.FlateDecode)
     output.N = CHANNELS[cms.mode]
     space = p.Array([p.Name.ICCBased, output])
     # Certification and print-condition declarations must never describe different inks.

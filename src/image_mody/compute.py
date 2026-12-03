@@ -14,15 +14,28 @@ def run_job(
     sample=None,
     cache_path=None,
     cached=None,
+    print_only=False,
+    destination=None,
 ):
     from .imaging import preview_encoded, preview_source, sample_estimate
     from .models import Cancelled, TrialCache, check_cancel, source_fingerprints
-    from .pdf import merge_pdf
-    from .service import measure, save_asset, save_merged
+    from .service import (
+        measure,
+        measure_merged,
+        render_print,
+        save_asset,
+        save_merged,
+        save_print_layout,
+    )
 
     try:
         if kind == "preview":
-            connection.send(("preview", *preview_source(assets[0], edge=900)))
+            asset = assets[0]
+            if asset.print_layout:
+                result = render_print(asset, asset.print_layout, cancel)
+                connection.send(("preview", preview_encoded(result, edge=900), b""))
+            else:
+                connection.send(("preview", *preview_source(asset, edge=900)))
         elif kind == "print-preview":
             from .imaging import thumbnail
             from .pdf import render_preview
@@ -34,17 +47,12 @@ def run_job(
                 else thumbnail(asset, 1000)
             )
             connection.send(("print", data))
-        elif kind == "print-export":
-            from .service import save_print
-
-            result = save_print(assets[0], folder=folder, cancel=cancel, **settings)
-            connection.send(("print", result))
         elif kind == "sample":
             connection.send(("sample", *sample_estimate(assets[0], settings, sample, cancel)))
         elif kind in {"estimate", "estimate_merge"}:
             fingerprints = source_fingerprints(assets)
             result = (
-                merge_pdf(assets, settings, cancel)
+                measure_merged(assets, settings, cancel)
                 if kind == "estimate_merge"
                 else measure(assets[0], settings, cancel)
             )
@@ -78,7 +86,14 @@ def run_job(
                 if merge_name is not None:
                     saved(
                         save_merged(
-                            assets, settings, folder, merge_name, cancel, progress, cached=cached
+                            assets,
+                            settings,
+                            folder,
+                            merge_name,
+                            cancel,
+                            progress,
+                            cached=cached,
+                            destination=destination,
                         )
                     )
                 else:
@@ -86,7 +101,14 @@ def run_job(
                         check_cancel(cancel)
                         progress(index, len(assets), asset.path.name)
                         try:
-                            save_asset(asset, settings, folder, cancel, saved, cached=cached)
+                            if print_only:
+                                saved(
+                                    save_print_layout(
+                                        asset, asset.print_layout, folder, cancel, destination
+                                    )
+                                )
+                            else:
+                                save_asset(asset, settings, folder, cancel, saved, cached=cached)
                         except Cancelled:
                             raise
                         except Exception as exc:
