@@ -102,7 +102,7 @@ class PrintDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.panel)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setFixedWidth(304)
+        scroll.setFixedWidth(326)
         body.addWidget(scroll)
         self.current = QLabel()
         self.current.setObjectName("heading")
