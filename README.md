@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <strong>Download Image Mody 1.0.1</strong><br>
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-Windows-x64.zip">Windows (x64)</a>
+  <strong>Download Image Mody 1.0.2</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.2/Image-Mody-v1.0.2-macOS-arm64.dmg">Mac (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.2/Image-Mody-v1.0.2-macOS-Intel.dmg">Mac (Intel)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.2/Image-Mody-v1.0.2-Windows-x64.zip">Windows (x64)</a>
 </p>
 
 <p align="center">
@@ -26,10 +26,10 @@
 
 ## Install
 
-- **Mac (macOS 15 or later)** — Unzip the download and move `Image Mody.app` to Applications. Apple has notarized both Mac builds.
+- **Mac (macOS 15 or later)** — Open the DMG and launch `Image Mody.app`. From **도움말** (Help), choose **내 계정에 설치…** to install in your personal Applications folder. Apple has notarized both Mac builds.
 - **Windows 10 or 11 (x64)** — Extract the entire ZIP and open `Image Mody.exe` inside the `Image Mody` folder. The executable is unsigned.
 
-See the [release notes](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.1) for checksums, Windows build verification, and third-party source code.
+See the [release notes](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.2) for checksums, Windows build verification, and third-party source code.
 
 The app currently uses Korean labels. The steps below show the labels to look for.
 
@@ -38,7 +38,9 @@ The app currently uses Korean labels. The steps below show the labels to look fo
 1. Drop in your files or use **파일 추가** (Add files) or **폴더 추가** (Add folder). Common inputs include JPEG, PNG, HEIC, TIFF, BMP, WebP, AVIF, and PDF.
 2. Choose **파일 압축** (Compress files). Use **DPI 지정** to change resolution while keeping the print size, or **최대 파일 크기** to set a size limit for each output. In size-limit mode, Image Mody adjusts quality and resolution together.
 3. Select a file to see an estimate. Click **결과 확인** (Check result) to run a trial compression and see the actual size and DPI before saving.
-4. Click **저장…** (Save) and choose a folder in the system dialog. Image Mody writes new files with a `_small` suffix.
+4. Click **저장…** (Save) and name the file in the system dialog. For a batch, pick a folder and set the individual names together.
+
+For PDFs, **이미지 DPI…** shows the effective resolution of each placed image. Use **PDF · 페이지를 이미지로** to make each page a single sRGB image at the chosen DPI. Text, links, and forms become part of the picture.
 
 The default quality preset is **균형** (Balanced). Output format and metadata options are under **고급 설정** (Advanced settings). Files stay on your device throughout.
 
@@ -50,7 +52,7 @@ Apply the edit to return to the list. You can reopen it to make changes before s
 
 ## Set the print size
 
-Select a file, choose **인쇄 크기** (Print size) in the sidebar, and open **배치 설정…** (Layout). Pick a paper size or enter dimensions in millimetres. Drag the artwork to move it and drag a corner to scale it. **전체 맞춤** fits the whole page. **가득 채우기** fills the sheet and previews the crop.
+Select a file, choose **인쇄 크기** (Print size) in the sidebar, and open **배치 설정…** (Layout). Pick an A or B size, a photo or poster preset, or enter your dimensions. Drag the artwork to move it and drag a corner to scale it. The preview shows the margin or crop on each edge in millimetres.
 
 Click **적용** (Apply) to add the layout to that file's steps. Choose **파일 압축** or **PDF로 합치기** to continue from the layout, or click **인쇄 사본 저장…** to save the layout directly. For a JPEG, PNG, or TIFF, **인쇄 크기만 변경** sets the print dimensions while keeping the encoded pixels and file format.
 

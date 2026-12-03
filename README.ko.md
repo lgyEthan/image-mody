@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <strong>Image Mody 1.0.1 다운로드</strong><br>
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-Windows-x64.zip">Windows (x64)</a>
+  <strong>Image Mody 1.0.2 다운로드</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.2/Image-Mody-v1.0.2-macOS-arm64.dmg">Mac (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.2/Image-Mody-v1.0.2-macOS-Intel.dmg">Mac (Intel)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.2/Image-Mody-v1.0.2-Windows-x64.zip">Windows (x64)</a>
 </p>
 
 <p align="center">
@@ -26,17 +26,19 @@
 
 ## 설치
 
-- **Mac (macOS 15 이상)** — ZIP을 풀고 `Image Mody.app`을 응용 프로그램 폴더로 옮기세요. 두 Mac용 앱 모두 Apple 공증을 받았습니다.
+- **Mac (macOS 15 이상)** — DMG 안의 `Image Mody.app`을 열고 **도움말 → 내 계정에 설치…**를 선택하세요. 개인 응용 프로그램 폴더에 설치됩니다. 두 Mac용 앱 모두 Apple 공증을 받았습니다.
 - **Windows 10 또는 11 (x64)** — ZIP 전체를 풀고 `Image Mody` 폴더 안의 `Image Mody.exe`를 여세요. 실행 파일은 미서명 상태입니다.
 
-체크섬, Windows 빌드 검증 방법, 외부 라이브러리의 소스 코드는 [릴리스 안내](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.1)에서 확인할 수 있습니다.
+체크섬, Windows 빌드 검증 방법, 외부 라이브러리의 소스 코드는 [릴리스 안내](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.2)에서 확인할 수 있습니다.
 
 ## 파일 압축
 
 1. 파일을 끌어다 놓거나 **파일 추가**, **폴더 추가**를 누릅니다. JPEG, PNG, HEIC, TIFF, BMP, WebP, AVIF, PDF 등을 열 수 있습니다.
 2. **파일 압축**을 선택합니다. 인쇄 크기를 유지하면서 해상도를 바꾸려면 **DPI 지정**, 파일마다 용량 상한을 정하려면 **최대 파일 크기**를 고릅니다. 용량 모드에서는 화질과 해상도를 자동으로 조절합니다.
 3. 파일을 선택하면 예상값을 볼 수 있습니다. 저장 전 실제 용량과 DPI를 확인하려면 **결과 확인**을 누릅니다.
-4. **저장…**을 누르고 시스템 창에서 폴더를 고릅니다. 결과는 이름 뒤에 `_small`이 붙은 새 파일로 저장됩니다.
+4. **저장…**에서 이름과 위치를 고릅니다. 여러 파일을 저장할 때는 폴더를 선택한 뒤 파일별 이름을 지정할 수 있습니다.
+
+PDF의 **이미지 DPI…**에서 배치별 유효 해상도를 확인할 수 있습니다. **PDF · 페이지를 이미지로**는 각 쪽을 선택한 DPI의 sRGB 이미지 한 장으로 만듭니다. 텍스트, 링크와 양식도 이미지의 일부가 됩니다.
 
 기본 품질은 **균형**입니다. 출력 형식과 메타데이터 설정은 **고급 설정**에서 바꿀 수 있습니다. 파일은 작업하는 동안 기기 안에만 머무릅니다.
 
@@ -48,7 +50,7 @@
 
 ## 인쇄 크기
 
-파일을 선택한 뒤 왼쪽 **인쇄 크기**에서 **배치 설정…**을 여세요. A0–A6, 사진 규격, Letter 또는 사용자 지정 크기를 선택할 수 있습니다. 사진이나 페이지를 끌어 위치를 옮기고 모서리를 끌어 확대하세요. **전체 맞춤**은 전체를 보여 주고, **가득 채우기**는 용지 가장자리에서 잘리는 부분을 미리 보여 줍니다.
+파일을 선택한 뒤 왼쪽 **인쇄 크기**에서 **배치 설정…**을 여세요. A0–A6, B0–B6, 사진·포스터 규격을 고르거나 직접 크기를 입력합니다. 사진이나 페이지를 끌어 위치를 옮기고 모서리를 끌어 확대하세요. 미리보기 아래에 네 변의 여백이나 잘림이 mm로 표시됩니다.
 
 **적용**을 누르면 왼쪽 아래 작업 순서에 인쇄 배치가 추가됩니다. **파일 압축**이나 **PDF로 합치기**로 이동해 배치를 그대로 사용하거나, **인쇄 사본 저장…**으로 배치만 저장할 수 있습니다. JPEG·PNG·TIFF의 **인쇄 크기만 변경**은 인코딩된 픽셀과 파일 형식을 유지합니다.
 

@@ -22,19 +22,19 @@
 
 ### 데스크톱 실행 파일
 
-[최신 버전 다운로드](https://github.com/lgyEthan/image-mody/releases/latest)에서 OS에 맞는 ZIP을 받아 압축을 풀고 실행하세요. 설치할 Python은 필요 없습니다. 변경 사항은 [변경 기록](../CHANGELOG.md)에 정리합니다.
+[최신 버전 다운로드](https://github.com/lgyEthan/image-mody/releases/latest)에서 기기에 맞는 파일을 받으세요. 설치할 Python은 필요 없습니다. 변경 사항은 [변경 기록](../CHANGELOG.md)에 정리합니다.
 
-| 플랫폼 | 다운로드 ZIP / 실행 파일 | 기준 |
+| 플랫폼 | 다운로드 / 실행 파일 | 기준 |
 |---|---|---|
 | Windows x64 | `…Windows-x64.zip` → `Image Mody/Image Mody.exe` | Windows 10/11 x64, CI는 Windows Server 2025 |
-| Mac Apple silicon | `…macOS-arm64-notarized.zip` → `Image Mody.app` | macOS 15 이상, arm64 |
-| Mac Intel | `…macOS-Intel-notarized.zip` → `Image Mody.app` | macOS 15 이상, x86_64 |
+| Mac Apple silicon | `…macOS-arm64.dmg` → `Image Mody.app` | macOS 15 이상, arm64 |
+| Mac Intel | `…macOS-Intel.dmg` → `Image Mody.app` | macOS 15 이상, x86_64 |
 
-폴더 안의 라이브러리까지 함께 있어야 합니다. Mac의 **`-notarized.zip` 배포본은 Developer ID 서명과 Apple 공증을 완료**했고, 공증 티켓을 앱에 포함합니다. ZIP을 다시 푼 앱의 Gatekeeper 허용과 실제 실행을 검사했습니다. Windows 배포본에는 Authenticode 서명이 없습니다.
+Mac의 DMG와 안에 들어 있는 앱 모두 Apple 공증을 받았습니다. DMG 안의 앱을 열고 **도움말 → 내 계정에 설치…**를 선택하면 개인 응용 프로그램 폴더에 설치됩니다. Windows에서는 ZIP 전체를 풀고 폴더 안의 라이브러리를 함께 유지하세요. Windows 실행 파일은 미서명 상태입니다.
 
 Apple Developer 계정으로 서명·공증한 배포본을 만드는 절차는 [Mac 배포 안내](macos-distribution.md)에 있습니다.
 
-릴리스에는 앱 ZIP, SHA-256 체크섬과 해당 버전의 LGPL/MPL 라이브러리 소스 묶음을 제공합니다. 라이선스 원문은 앱의 **도움말 → 오픈소스 라이선스**에서 열 수 있습니다. 업데이트할 때는 기존 앱을 종료한 뒤 새 ZIP을 별도 폴더에 풀어 실행하세요. 앱의 정보 메뉴와 OS 파일 정보에 버전이 표시됩니다. 개발 중인 빌드는 [GitHub Actions](https://github.com/lgyEthan/image-mody/actions/workflows/build.yml)에서 받을 수 있습니다.
+릴리스에는 배포 파일, SHA-256 체크섬과 해당 버전의 LGPL/MPL 라이브러리 소스 묶음을 제공합니다. 라이선스 원문은 앱의 **도움말 → 오픈소스 라이선스**에서 열 수 있습니다. 업데이트할 때는 기존 앱을 종료한 뒤 새 배포본을 열어 설치하세요. 앱의 정보 메뉴와 OS 파일 정보에 버전이 표시됩니다. 개발 중인 빌드는 [GitHub Actions](https://github.com/lgyEthan/image-mody/actions/workflows/build.yml)에서 받을 수 있습니다.
 
 ### 소스에서 실행
 
