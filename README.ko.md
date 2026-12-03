@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <strong>Image Mody 1.0.0 다운로드</strong><br>
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-Windows-x64.zip">Windows (x64)</a>
+  <strong>Image Mody 1.0.1 다운로드</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-Windows-x64.zip">Windows (x64)</a>
 </p>
 
 <p align="center">
-  <img src="docs/image-mody-preview.png" width="800" alt="이미지 모디에서 여러 이미지를 불러와 최대 용량을 지정하고 원본과 압축 결과를 나란히 비교하는 화면.">
+  <img src="docs/image-mody-preview.png" width="800" alt="이미지 모디에서 A0 인쇄 배치를 적용하고 압축 결과를 나란히 비교하는 화면.">
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 - **Mac (macOS 15 이상)** — ZIP을 풀고 `Image Mody.app`을 응용 프로그램 폴더로 옮기세요. 두 Mac용 앱 모두 Apple 공증을 받았습니다.
 - **Windows 10 또는 11 (x64)** — ZIP 전체를 풀고 `Image Mody` 폴더 안의 `Image Mody.exe`를 여세요. 실행 파일은 미서명 상태입니다.
 
-체크섬, Windows 빌드 검증 방법, 외부 라이브러리의 소스 코드는 [릴리스 안내](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.0)에서 확인할 수 있습니다.
+체크섬, Windows 빌드 검증 방법, 외부 라이브러리의 소스 코드는 [릴리스 안내](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.1)에서 확인할 수 있습니다.
 
 ## 파일 압축
 

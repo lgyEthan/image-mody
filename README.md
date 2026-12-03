@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <strong>Download Image Mody 1.0.0</strong><br>
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-Windows-x64.zip">Windows (x64)</a>
+  <strong>Download Image Mody 1.0.1</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.1/Image-Mody-v1.0.1-Windows-x64.zip">Windows (x64)</a>
 </p>
 
 <p align="center">
-  <img src="docs/image-mody-preview.png" width="800" alt="Image Mody's Korean interface showing a batch of images, a file size limit, and a side-by-side preview.">
+  <img src="docs/image-mody-preview.png" width="800" alt="Image Mody showing an A0 print layout and a side-by-side compression preview.">
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 - **Mac (macOS 15 or later)** — Unzip the download and move `Image Mody.app` to Applications. Apple has notarized both Mac builds.
 - **Windows 10 or 11 (x64)** — Extract the entire ZIP and open `Image Mody.exe` inside the `Image Mody` folder. The executable is unsigned.
 
-See the [release notes](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.0) for checksums, Windows build verification, and third-party source code.
+See the [release notes](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.1) for checksums, Windows build verification, and third-party source code.
 
 The app currently uses Korean labels. The steps below show the labels to look for.
 

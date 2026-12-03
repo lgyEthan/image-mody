@@ -19,7 +19,7 @@ HEIC 라이브러리의 일반 배포 휠에는 GPL 인코더가 포함됩니다
 `scripts/licenses.py`는 패키지 라이선스 디렉터리 전체, Qt 소스의 라이선스·저작권·하위 구성요소 고지를 수집합니다. 파일 이름에 LICENSE가 없는 LGPL/Apache 원문도 포함합니다. 라이선스 고지와 동일 릴리스의 소스 묶음은 [GitHub Releases](https://github.com/lgyEthan/image-mody/releases)에서 함께 배포합니다. 소스 묶음 생성:
 
 ```bash
-python scripts/licenses.py --source-archive dist/Image-Mody-v1.0.0-third-party-sources.zip
+python scripts/licenses.py --source-archive dist/Image-Mody-v1.0.1-third-party-sources.zip
 ```
 
 Qt 모듈은 Core, Gui, Widgets, Network, DBus, Svg 및 이미지 형식 플러그인으로 제한합니다. 폴더형 배포에서 라이브러리를 교체할 수 있으며, 라이브러리 수정·교체와 그 디버깅에 필요한 역공학을 제한하지 않습니다. 자세한 재빌드·서명 안내는 `packaging/REBUILDING.txt`에 있습니다. 배포용 인증서·키·공증 자격증명은 저장소와 배포본에 포함하지 않습니다.
