@@ -426,16 +426,17 @@ class MainWindow(QMainWindow):
         previews.setSpacing(12)
         self.before, self.after = Preview("원본"), Preview("압축 후")
         self.before_title = label("원본", "caption")
-        self.after_title = label("압축 결과", "caption")
-        for title, view in (
-            (self.before_title, self.before),
-            (self.after_title, self.after),
+        self.after_panel = QWidget()
+        for panel, title, view in (
+            (QWidget(), self.before_title, self.before),
+            (self.after_panel, label("압축 결과", "caption"), self.after),
         ):
-            layout = QVBoxLayout()
+            layout = QVBoxLayout(panel)
+            layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(4)
             layout.addWidget(title)
             layout.addWidget(view, 1)
-            previews.addLayout(layout, 1)
+            previews.addWidget(panel, 1)
         inspection.addLayout(previews, 1)
         self.inspector.hide()
         body.addWidget(self.inspector)
@@ -656,8 +657,7 @@ class MainWindow(QMainWindow):
         self.export_button.setEnabled(self._can_export())
         self.print_button.setVisible(printing)
         self.measure_button.setVisible(not printing)
-        self.after_title.setVisible(not printing)
-        self.after.setVisible(not printing)
+        self.after_panel.setVisible(not printing)
         self.edit_button.setEnabled(
             self._editable(asset) and not self.loaders and not self.exporter
         )
@@ -785,7 +785,12 @@ class MainWindow(QMainWindow):
                 if layout.colors
                 else ""
             )
-            steps.append(f"인쇄 크기 · {self._paper_label(layout)}{color}")
+            sheet = (
+                layout.preset
+                if layout.preset not in {"", "사용자 지정", "원본 비율"}
+                else self._paper_label(layout)
+            )
+            steps.append(f"인쇄 크기 · {sheet}{color}")
         if operation != 2:
             target = (
                 f"최대 {self.max_mib.value():g} MB"
@@ -794,6 +799,9 @@ class MainWindow(QMainWindow):
             )
             steps.append(f"{self.operation.currentText()} · {target}")
         self.steps_label.setText("\n↓  ".join(steps))
+        self.steps_label.setMinimumHeight(
+            self.steps_label.heightForWidth(self.settings_card.width() - 44)
+        )
         self.remove_print.setVisible(layout is not None)
 
     def selected_asset(self) -> Asset | None:
@@ -825,12 +833,16 @@ class MainWindow(QMainWindow):
         for worker in (self.previewer, self.estimator, self.sampler):
             if worker:
                 worker.cancel.set()
-        dialog = PrintDialog(
-            asset,
-            self.reference.value(),
-            self,
-            preview=None if asset.print_layout else self.preview_cache.get(asset),
-        )
+        try:
+            dialog = PrintDialog(
+                asset,
+                self.reference.value(),
+                self,
+                preview=None if asset.print_layout else self.preview_cache.get(asset),
+            )
+        except OSError as exc:
+            QMessageBox.warning(self, "파일을 열 수 없음", str(exc))
+            return
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.layout_result:
             self._apply_print_layout(asset, dialog.layout_result)
         dialog.deleteLater()
