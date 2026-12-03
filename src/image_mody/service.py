@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Event
 
 from .imaging import EXTENSIONS, compress_image, probe, select_format
+from .language import tr
 from .models import (
     Asset,
     CompressionError,
@@ -64,8 +65,10 @@ def atomic_output(
 def require_target(result: Encoded) -> None:
     if not result.target_met:
         raise CompressionError(
-            f"목표 용량 초과: 최소 픽셀까지 축소한 결과가 {human_bytes(result.size_bytes)}입니다. "
-            "파일 구조·색상 프로파일 또는 PDF 보존 요소가 상한보다 큽니다. 용량 상한을 늘려주세요. 파일은 저장하지 않았습니다."
+            tr(
+                "목표 용량 초과: 최소 픽셀까지 축소한 결과가 {0}입니다. 파일 구조·색상 프로파일 또는 PDF 보존 요소가 상한보다 큽니다. 용량 상한을 늘려주세요. 파일은 저장하지 않았습니다.",
+                human_bytes(result.size_bytes),
+            )
         )
 
 
@@ -74,7 +77,7 @@ def check_destination(destination: Path, assets: list[Asset]) -> None:
         if destination.resolve() == asset.path.resolve() or (
             destination.exists() and destination.samefile(asset.path)
         ):
-            raise CompressionError("원본과 다른 파일 이름을 선택하세요.")
+            raise CompressionError(tr("원본과 다른 파일 이름을 선택하세요."))
 
 
 @contextmanager
@@ -144,9 +147,11 @@ def save_asset(
     if destination is not None:
         check_destination(destination, [asset])
         if destination.suffix.lower() != result.extension.lower():
-            raise CompressionError(f"출력 형식은 {result.extension}입니다. 저장 이름을 확인하세요.")
+            raise CompressionError(
+                tr("출력 형식은 {0}입니다. 저장 이름을 확인하세요.", result.extension)
+            )
     if stem is not None and (stem in {"", ".", ".."} or "/" in stem or "\\" in stem):
-        raise CompressionError("저장 이름에는 폴더 경로를 넣을 수 없습니다.")
+        raise CompressionError(tr("저장 이름에는 폴더 경로를 넣을 수 없습니다."))
     path = atomic_output(
         folder,
         stem if stem is not None else f"{asset.path.stem}_small",
@@ -174,7 +179,7 @@ def save_merged(
     destination: Path | None = None,
 ) -> SavedResult:
     if Path(name).name != name or name in {"", ".", ".."}:
-        raise CompressionError("병합 파일 이름에는 폴더 경로를 넣을 수 없습니다.")
+        raise CompressionError(tr("병합 파일 이름에는 폴더 경로를 넣을 수 없습니다."))
     if destination is not None:
         check_destination(destination, assets)
     result = (cached.read(assets, settings, True) if cached else None) or measure_merged(
@@ -200,23 +205,25 @@ def render_print(asset, layout: PrintLayout, cancel=None) -> Encoded:
 
     stamp = file_stamp(asset.path)
     if layout.source_stamp != stamp:
-        raise CompressionError("미리본 뒤 원본 파일이 변경되었습니다. 목록에서 다시 불러오세요.")
+        raise CompressionError(
+            tr("미리본 뒤 원본 파일이 변경되었습니다. 목록에서 다시 불러오세요.")
+        )
     check_cancel(cancel)
     if asset.is_pdf:
         if layout.output != "pdf":
-            raise CompressionError("PDF 인쇄 배치는 PDF로 저장합니다.")
+            raise CompressionError(tr("PDF 인쇄 배치는 PDF로 저장합니다."))
         data = layout_pdf(asset.path.read_bytes(), layout.paper, layout.colors)
     elif layout.output == "photo":
         from .photo_density import set_photo_density
 
         if layout.colors:
-            raise CompressionError("색상 변환은 PDF 또는 TIFF 배치에서 사용할 수 있습니다.")
+            raise CompressionError(tr("색상 변환은 PDF 또는 TIFF 배치에서 사용할 수 있습니다."))
         data = set_photo_density(asset, layout.paper)
     else:
         data = print_image(asset, layout.paper, layout.reference_dpi, layout.output, layout.colors)
     check_cancel(cancel)
     if file_stamp(asset.path) != stamp:
-        raise CompressionError("배치 중 원본 파일이 변경되었습니다. 다시 불러오세요.")
+        raise CompressionError(tr("배치 중 원본 파일이 변경되었습니다. 다시 불러오세요."))
     return Encoded(data, layout.extension(asset.path))
 
 
@@ -241,6 +248,8 @@ def save_print(
     source_stamp=None,
 ):
     if source_stamp is not None and source_stamp != source_fingerprints([asset]):
-        raise CompressionError("미리본 뒤 원본 파일이 변경되었습니다. 목록에서 다시 불러오세요.")
+        raise CompressionError(
+            tr("미리본 뒤 원본 파일이 변경되었습니다. 목록에서 다시 불러오세요.")
+        )
     layout = PrintLayout(paper, reference_dpi, output, colors, file_stamp(asset.path))
     return save_print_layout(asset, layout, folder, cancel)

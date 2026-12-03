@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .controls import SettingComboBox, SettingDoubleSpinBox, SettingSpinBox
+from .language import tr
 from .models import CompressionError, PrintLayout, file_stamp
 from .paper import PAPERS, Paper, source_mm
 from .print_canvas import PrintCanvas
@@ -57,7 +58,7 @@ class PrintDialog(QDialog):
             | Qt.WindowType.WindowCloseButtonHint
             | Qt.WindowType.WindowMinMaxButtonsHint
         )
-        self.setWindowTitle(f"인쇄 크기 — {asset.path.name}")
+        self.setWindowTitle(tr("인쇄 크기 — {0}", asset.path.name))
         self.resize(920, 640)
         previous = asset.print_layout
         self.asset = asset
@@ -89,7 +90,7 @@ class PrintDialog(QDialog):
         left.addWidget(self.edge_detail)
         self.page = SettingSpinBox()
         self.page.setRange(1, asset.frames)
-        self.page.setSuffix(f" / {asset.frames}쪽")
+        self.page.setSuffix(tr(" / {0}쪽", asset.frames))
         self.page.setVisible(asset.is_pdf and asset.frames > 1)
         self.page.setKeyboardTracking(False)
         under.addWidget(self.page)
@@ -105,35 +106,40 @@ class PrintDialog(QDialog):
         body.addWidget(scroll)
         self.current = QLabel()
         self.current.setObjectName("heading")
-        side.addWidget(caption("현재 인쇄 크기"))
+        side.addWidget(caption(tr("현재 인쇄 크기")))
         side.addWidget(self.current)
         self.basis = caption("")
         side.addWidget(self.basis)
         form = QFormLayout()
         side.addLayout(form)
         self.preset = SettingComboBox()
-        self.preset.addItems([*PAPERS, "원본 비율", "사용자 지정"])
+        for paper in PAPERS:
+            self.preset.addItem(paper, paper)
+        self.preset.addItem(tr("원본 비율"), "original-ratio")
+        self.preset.addItem(tr("사용자 지정"), "custom")
         self.preset.setCurrentText("A4")
         self.direction = SettingComboBox()
-        self.direction.addItems(["세로", "가로"])
+        self.direction.addItems([tr("세로 방향"), tr("가로 방향")])
         self.width, self.height = (decimal(0.1, 5080, " mm") for _ in range(2))
-        form.addRow("용지", self.preset)
-        form.addRow("방향", self.direction)
-        form.addRow("너비", self.width)
-        form.addRow("높이", self.height)
+        form.addRow(tr("용지"), self.preset)
+        form.addRow(tr("방향"), self.direction)
+        form.addRow(tr("너비"), self.width)
+        form.addRow(tr("높이"), self.height)
         self.paper_form = form
         self.zoom = decimal(1, 10000, " %")
         self.zoom.setDecimals(2)
         self.zoom.setSingleStep(5)
-        form.addRow("원본 대비 배율", self.zoom)
+        form.addRow(tr("원본 대비 배율"), self.zoom)
         fit_buttons = QHBoxLayout()
-        self.fit = QPushButton("전체 맞춤")
-        self.fill = QPushButton("가득 채우기")
+        self.fit = QPushButton(tr("전체 맞춤"))
+        self.fill = QPushButton(tr("가득 채우기"))
         fit_buttons.addWidget(self.fit)
         fit_buttons.addWidget(self.fill)
         side.addLayout(fit_buttons)
         self.hint = caption(
-            "사진이나 페이지를 끌어 위치를 옮기세요. 모서리를 끌면 비율을 유지하며 크기가 바뀝니다."
+            tr(
+                "사진이나 페이지를 끌어 위치를 옮기세요. 모서리를 끌면 비율을 유지하며 크기가 바뀝니다."
+            )
         )
         side.addWidget(self.hint)
         self.format = SettingComboBox()
@@ -145,40 +151,47 @@ class PrintDialog(QDialog):
                 and asset.frames == 1
                 and asset.format in {"PNG", "JPEG", "TIFF"}
             ):
-                self.format.addItem(f"{asset.format} · 인쇄 크기만 변경", "photo")
+                self.format.addItem(tr("{0} · 인쇄 크기만 변경", asset.format), "photo")
         output_form = QFormLayout()
-        output_form.addRow("배치 형식", self.format)
+        output_form.addRow(tr("배치 형식"), self.format)
         side.addLayout(output_form)
         if asset.is_pdf and asset.frames > 1:
-            side.addWidget(caption(f"같은 용지·배치 설정을 전체 {asset.frames}쪽에 적용합니다."))
+            side.addWidget(
+                caption(tr("같은 용지·배치 설정을 전체 {0}쪽에 적용합니다.", asset.frames))
+            )
         self.color = SettingComboBox()
-        self.color.addItem("원본 유지", None)
+        self.color.addItem(tr("원본 유지"), None)
         self.color.addItem("sRGB", "srgb")
         self.color.addItem("CMYK", "cmyk")
-        output_form.addRow("색상", self.color)
+        output_form.addRow(tr("색상"), self.color)
         self.color_hint = caption("")
         side.addWidget(self.color_hint)
-        self.advanced = QPushButton("고급 색상 설정")
+        self.advanced = QPushButton(tr("고급 색상 설정"))
         self.advanced.setCheckable(True)
         self.advanced.setObjectName("subtle")
         side.addWidget(self.advanced, 0, Qt.AlignmentFlag.AlignLeft)
         self.color_panel = QWidget()
         cf = QFormLayout(self.color_panel)
         cf.setContentsMargins(0, 0, 0, 0)
-        self.output_icc = QPushButton("다른 ICC 선택…")
-        self.input_icc = QPushButton("입력 ICC 선택…")
-        cf.addRow("출력 ICC", self.output_icc)
-        cf.addRow("입력 ICC", self.input_icc)
-        self.reset_profiles = QPushButton("기본 프로파일 사용")
+        self.output_icc = QPushButton(tr("다른 ICC 선택…"))
+        self.input_icc = QPushButton(tr("입력 ICC 선택…"))
+        cf.addRow(tr("출력 ICC"), self.output_icc)
+        cf.addRow(tr("입력 ICC"), self.input_icc)
+        self.reset_profiles = QPushButton(tr("기본 프로파일 사용"))
         cf.addRow(self.reset_profiles)
-        self.assume = QCheckBox("미지정 RGB·회색은 sRGB로 해석")
+        self.assume = QCheckBox(tr("미지정 RGB·회색은 sRGB로 해석"))
         self.assume.setChecked(True)
         cf.addRow(self.assume)
         self.intent = SettingComboBox()
-        for name, value in (("상대 색도", 1), ("지각", 0), ("절대 색도", 3), ("채도", 2)):
+        for name, value in (
+            (tr("상대 색도"), 1),
+            (tr("지각"), 0),
+            (tr("절대 색도"), 3),
+            (tr("채도"), 2),
+        ):
             self.intent.addItem(name, value)
-        cf.addRow("렌더링 인텐트", self.intent)
-        self.bpc = QCheckBox("검은점 보정")
+        cf.addRow(tr("렌더링 인텐트"), self.intent)
+        self.bpc = QCheckBox(tr("검은점 보정"))
         self.bpc.setChecked(True)
         cf.addRow(self.bpc)
         self.color_form = cf
@@ -192,8 +205,8 @@ class PrintDialog(QDialog):
         bottom = QHBoxLayout()
         outer.addLayout(bottom)
         bottom.addStretch()
-        self.close_button = QPushButton("취소")
-        self.apply_button = QPushButton("적용")
+        self.close_button = QPushButton(tr("취소"))
+        self.apply_button = QPushButton(tr("적용"))
         self.apply_button.setObjectName("primary")
         self.apply_button.setDefault(True)
         bottom.addWidget(self.close_button)
@@ -226,7 +239,8 @@ class PrintDialog(QDialog):
     def _restore(self, layout):
         self.format.setCurrentIndex(self.format.findData(layout.output))
         self.direction.setCurrentIndex(int(layout.paper.width_mm > layout.paper.height_mm))
-        self.preset.setCurrentText(layout.preset or "사용자 지정")
+        index = self.preset.findData(layout.preset)
+        self.preset.setCurrentIndex(index if index >= 0 else self.preset.findData("custom"))
         with QSignalBlocker(self.width), QSignalBlocker(self.height):
             self.width.setValue(layout.paper.width_mm)
             self.height.setValue(layout.paper.height_mm)
@@ -242,14 +256,14 @@ class PrintDialog(QDialog):
 
     def _choose_profile(self, output):
         path, _ = QFileDialog.getOpenFileName(
-            self, "ICC 프로파일 선택", "", "ICC (*.icc *.icm *.ICC *.ICM)"
+            self, tr("ICC 프로파일 선택"), "", "ICC (*.icc *.icm *.ICC *.ICM)"
         )
         if path:
             try:
                 data = Path(path).read_bytes()
                 _, mode = read_profile(data)
                 if output and mode != "CMYK":
-                    raise CompressionError("출력에는 CMYK ICC 프로파일을 선택하세요.")
+                    raise CompressionError(tr("출력에는 CMYK ICC 프로파일을 선택하세요."))
             except (CompressionError, OSError) as exc:
                 self._message(str(exc))
                 return
@@ -271,29 +285,32 @@ class PrintDialog(QDialog):
         self.color_form.setRowVisible(self.output_icc, mode == "cmyk")
         self.reset_profiles.setVisible(bool(self.input_profile or self.output_profile))
         self.output_icc.setText(
-            "지정한 출력 ICC 변경…" if self.output_profile else "다른 ICC 선택…"
+            tr("지정한 출력 ICC 변경…") if self.output_profile else tr("다른 ICC 선택…")
         )
-        self.input_icc.setText("지정한 입력 ICC 변경…" if self.input_profile else "입력 ICC 선택…")
+        self.input_icc.setText(
+            tr("지정한 입력 ICC 변경…") if self.input_profile else tr("입력 ICC 선택…")
+        )
         self.color_hint.setText(
-            ("지정한 출력 ICC" if self.output_profile else "기본 프로파일 · APTEC 코팅지")
+            (tr("지정한 출력 ICC") if self.output_profile else tr("기본 프로파일 · APTEC 코팅지"))
             if mode == "cmyk"
             else ""
         )
         self.color_hint.setVisible(mode == "cmyk")
 
     def _preset(self):
-        custom = self.preset.currentText() not in PAPERS
+        preset = self.preset.currentData()
+        custom = preset not in PAPERS
         self.paper_form.setRowVisible(self.width, custom)
         self.paper_form.setRowVisible(self.height, custom)
         self.paper_form.setRowVisible(self.direction, not custom)
-        if self.preset.currentText() == "원본 비율":
+        if preset == "original-ratio":
             w, h = source_mm(self.asset, self.reference, self.page_index)
             with QSignalBlocker(self.width):
                 self.width.setValue(w)
         if custom:
             self._custom("width")
             return
-        w, h = PAPERS[self.preset.currentText()]
+        w, h = PAPERS[preset]
         if self.direction.currentIndex() == 1:
             w, h = h, w
         with QSignalBlocker(self.width), QSignalBlocker(self.height):
@@ -303,7 +320,7 @@ class PrintDialog(QDialog):
 
     def _custom(self, axis):
         w, h = self.width.value(), self.height.value()
-        if self.preset.currentText() == "원본 비율":
+        if self.preset.currentData() == "original-ratio":
             original = source_mm(self.asset, self.reference, self.page_index)
             ratio = original[0] / original[1]
             if axis == "height":
@@ -316,7 +333,7 @@ class PrintDialog(QDialog):
                 k = 0.1 / min(w, h)
                 w, h = w * k, h * k
             if max(w, h) > 5080:
-                self._message("이 파일의 가로세로비로 만들 수 있는 용지 크기를 벗어났습니다.")
+                self._message(tr("이 파일의 가로세로비로 만들 수 있는 용지 크기를 벗어났습니다."))
                 return
             with QSignalBlocker(self.width), QSignalBlocker(self.height):
                 self.width.setValue(w)
@@ -334,13 +351,17 @@ class PrintDialog(QDialog):
         if native:
             self.advanced.setChecked(False)
             self.color.setCurrentIndex(0)
-            self.preset.setCurrentText("원본 비율")
+            self.preset.setCurrentIndex(self.preset.findData("original-ratio"))
             self._custom("width")
         self._color_rows()
         self.hint.setText(
-            "한쪽 길이를 입력하면 다른 쪽이 원본 비율에 맞춰집니다. 픽셀과 파일 형식을 유지합니다."
+            tr(
+                "한쪽 길이를 입력하면 다른 쪽이 원본 비율에 맞춰집니다. 픽셀과 파일 형식을 유지합니다."
+            )
             if native
-            else "사진이나 페이지를 끌어 위치를 옮기세요. 모서리를 끌면 비율을 유지하며 크기가 바뀝니다."
+            else tr(
+                "사진이나 페이지를 끌어 위치를 옮기세요. 모서리를 끌면 비율을 유지하며 크기가 바뀝니다."
+            )
         )
 
     def _fill(self):
@@ -368,31 +389,35 @@ class PrintDialog(QDialog):
         self.current.setText(size_label(self.canvas.source))
         x, y, w, h = paper.frame(*self.canvas.source)
         if self.asset.is_pdf:
-            self.basis.setText(f"표시 영역 기준 · {self.page_index + 1} / {self.asset.frames}쪽")
-            detail = f"배치 {size_label((w, h))}"
+            self.basis.setText(
+                tr("표시 영역 기준 · {0} / {1}쪽", self.page_index + 1, self.asset.frames)
+            )
+            detail = tr("배치 {0}", size_label((w, h)))
         else:
             px, py = self.asset.pixel_size
             self.basis.setText(
                 f"{px} × {py} px · "
                 + (
-                    f"기록된 {self.asset.dpi_x:g} × {self.asset.dpi_y:g} DPI"
+                    tr("기록된 {0:g} × {1:g} DPI", self.asset.dpi_x, self.asset.dpi_y)
                     if self.asset.dpi_x and self.asset.dpi_y
-                    else f"DPI 정보 없음 · {self.reference:g} DPI 가정"
+                    else tr("DPI 정보 없음 · {0:g} DPI 가정", self.reference)
                 )
             )
             detail = f"{px * 25.4 / w:.1f} × {py * 25.4 / h:.1f} PPI"
         self.dimensions.setText(
-            f"용지 {size_label((paper.width_mm, paper.height_mm))}  ·  {detail}"
+            tr("용지 {0}  ·  {1}", size_label((paper.width_mm, paper.height_mm)), detail)
         )
         edges = []
         for side, delta in zip(
-            ("왼쪽", "오른쪽", "위", "아래"), paper.edges(*self.canvas.source), strict=True
+            (tr("왼쪽"), tr("오른쪽"), tr("위"), tr("아래")),
+            paper.edges(*self.canvas.source),
+            strict=True,
         ):
             if abs(delta) < 0.000001:
-                status = "맞음"
+                status = tr("맞음")
             else:
-                distance = f"{abs(delta):.3f} mm" if abs(delta) >= 0.001 else "0.001 mm 미만"
-                status = f"{'여백' if delta > 0 else '잘림'} {distance}"
+                distance = f"{abs(delta):.3f} mm" if abs(delta) >= 0.001 else tr("0.001 mm 미만")
+                status = f"{tr('여백') if delta > 0 else tr('잘림')} {distance}"
             edges.append(f"{side} {status}")
         self.edge_detail.setText("  ·  ".join(edges))
 
@@ -443,7 +468,7 @@ class PrintDialog(QDialog):
     def _apply(self):
         try:
             if file_stamp(self.asset.path) != self.source_stamp:
-                raise CompressionError("미리본 뒤 원본 파일이 변경되었습니다. 다시 불러오세요.")
+                raise CompressionError(tr("미리본 뒤 원본 파일이 변경되었습니다. 다시 불러오세요."))
         except (CompressionError, OSError) as exc:
             self._message(str(exc))
             return
@@ -464,7 +489,7 @@ class PrintDialog(QDialog):
             self.format.currentData(),
             choice,
             self.source_stamp,
-            self.preset.currentText(),
+            self.preset.currentData(),
         )
         self.accept()
 

@@ -7,6 +7,7 @@ import struct
 import zlib
 from fractions import Fraction
 
+from .language import tr
 from .models import CompressionError
 
 
@@ -16,15 +17,15 @@ def _tiff(data, dpi):
     endian = {b"II": "<", b"MM": ">"}.get(data[:2])
     if not endian or data[2:4] != struct.pack(endian + "H", 42) or len(data) < 8:
         raise CompressionError(
-            "기본 TIFF 디렉터리를 읽을 수 없습니다. 용지 배치 형식으로 저장하세요."
+            tr("기본 TIFF 디렉터리를 읽을 수 없습니다. 용지 배치 형식으로 저장하세요.")
         )
     pos = struct.unpack_from(endian + "I", data, 4)[0]
     if pos + 2 > len(data):
-        raise CompressionError("TIFF 디렉터리의 위치가 올바르지 않습니다.")
+        raise CompressionError(tr("TIFF 디렉터리의 위치가 올바르지 않습니다."))
     count = struct.unpack_from(endian + "H", data, pos)[0]
     end = pos + 2 + count * 12
     if end + 4 > len(data):
-        raise CompressionError("TIFF 디렉터리가 불완전합니다.")
+        raise CompressionError(tr("TIFF 디렉터리가 불완전합니다."))
     entries = {}
     for off in range(pos + 2, end, 12):
         tag = struct.unpack_from(endian + "H", data, off)[0]
@@ -49,14 +50,14 @@ def _tiff(data, dpi):
 
 def _jpeg(data, dpi):
     if data[:2] != b"\xff\xd8":
-        raise CompressionError("JPEG 헤더를 읽을 수 없습니다.")
+        raise CompressionError(tr("JPEG 헤더를 읽을 수 없습니다."))
     result = bytearray(data[:2])
     pos = 2
     exif = False
 
     def segment(marker, payload):
         if len(payload) > 65533:
-            raise CompressionError("JPEG 메타데이터가 세그먼트 한도를 초과합니다.")
+            raise CompressionError(tr("JPEG 메타데이터가 세그먼트 한도를 초과합니다."))
         result.extend(marker + struct.pack(">H", len(payload) + 2) + payload)
 
     while pos + 4 <= len(data) and data[pos] == 255:
@@ -77,10 +78,12 @@ def _jpeg(data, dpi):
         payload = data[pos + 2 : pos + size]
         pos += size
         if kind == 0xE2 and payload.startswith(b"MPF\0"):
-            raise CompressionError("연결된 이미지가 있는 JPEG의 메타데이터를 변경할 수 없습니다.")
+            raise CompressionError(
+                tr("연결된 이미지가 있는 JPEG의 메타데이터를 변경할 수 없습니다.")
+            )
         if kind == 0xE1 and payload.startswith(b"Exif\0\0"):
             if exif:
-                raise CompressionError("EXIF 디렉터리가 여러 개인 JPEG입니다.")
+                raise CompressionError(tr("EXIF 디렉터리가 여러 개인 JPEG입니다."))
             exif = True
             payload = payload[:6] + _tiff(payload[6:], dpi)
         if kind == 0xE0 and payload.startswith(b"JFIF\0") and len(payload) >= 14:
@@ -101,7 +104,7 @@ def _jpeg(data, dpi):
         if kind == 0xED and payload.startswith(b"Photoshop 3.0\0"):
             payload = _photoshop_density(payload, dpi)
         segment(marker, payload)
-    raise CompressionError("JPEG 이미지 스트림을 찾을 수 없습니다.")
+    raise CompressionError(tr("JPEG 이미지 스트림을 찾을 수 없습니다."))
 
 
 def _photoshop_density(payload, dpi):
@@ -109,17 +112,17 @@ def _photoshop_density(payload, dpi):
     pos = len(b"Photoshop 3.0\0")
     while pos + 12 <= len(out):
         if out[pos : pos + 4] != b"8BIM":
-            raise CompressionError("Photoshop 이미지 리소스를 읽을 수 없습니다.")
+            raise CompressionError(tr("Photoshop 이미지 리소스를 읽을 수 없습니다."))
         tag = struct.unpack_from(">H", out, pos + 4)[0]
         name_size = 1 + out[pos + 6]
         offset = pos + 6 + name_size + (name_size % 2)
         length = struct.unpack_from(">I", out, offset)[0]
         start = offset + 4
         if start + length > len(out):
-            raise CompressionError("Photoshop 이미지 리소스 길이가 올바르지 않습니다.")
+            raise CompressionError(tr("Photoshop 이미지 리소스 길이가 올바르지 않습니다."))
         if tag == 1005:
             if length != 16 or max(dpi) >= 65536:
-                raise CompressionError("Photoshop 인쇄 해상도 범위를 벗어납니다.")
+                raise CompressionError(tr("Photoshop 인쇄 해상도 범위를 벗어납니다."))
             for at, value in zip((start, start + 8), dpi, strict=True):
                 struct.pack_into(">IH", out, at, round(value * 65536), 1)
         pos = start + length + (length % 2)
@@ -144,7 +147,7 @@ def _png(data, dpi):
         if kind in (b"pHYs", b"IDAT") and not stored:
             ppm = [round(v / 0.0254) for v in dpi]
             if min(ppm) < 1 or max(ppm) > 2**32 - 1:
-                raise CompressionError("PNG의 인쇄 해상도 범위를 벗어납니다.")
+                raise CompressionError(tr("PNG의 인쇄 해상도 범위를 벗어납니다."))
             result.extend(chunk(b"pHYs", struct.pack(">IIB", *ppm, 1)))
             stored = True
         if kind == b"eXIf":
@@ -155,24 +158,24 @@ def _png(data, dpi):
         if kind == b"IEND" and stored:
             result.extend(data[pos:])
             return bytes(result)
-    raise CompressionError("PNG 이미지 스트림이 불완전합니다.")
+    raise CompressionError(tr("PNG 이미지 스트림이 불완전합니다."))
 
 
 def set_photo_density(asset, paper):
     if asset.frames != 1 or asset.edits.active or asset.format not in {"TIFF", "PNG", "JPEG"}:
         raise CompressionError(
-            "원본 형식 인쇄 크기는 편집 전의 단일 JPEG·PNG·TIFF에 적용할 수 있습니다."
+            tr("원본 형식 인쇄 크기는 편집 전의 단일 JPEG·PNG·TIFF에 적용할 수 있습니다.")
         )
     if paper.zoom != 1 or paper.offset_x or paper.offset_y:
-        raise CompressionError("사진 크기 태그에는 배율이나 위치를 적용할 수 없습니다.")
+        raise CompressionError(tr("사진 크기 태그에는 배율이나 위치를 적용할 수 없습니다."))
     width, height = asset.pixel_size
     dpi = (25.4 * width / paper.width_mm, 25.4 * height / paper.height_mm)
     original_ratio = (asset.dpi_x or 1) / (asset.dpi_y or 1)
     if not math.isclose(dpi[0] / dpi[1], original_ratio, rel_tol=0.0002):
-        raise CompressionError("원본 사진 비율을 유지하는 치수를 입력하세요.")
+        raise CompressionError(tr("원본 사진 비율을 유지하는 치수를 입력하세요."))
     if asset.orientation in (5, 6, 7, 8):
         dpi = dpi[::-1]
     if not all(0 < v < 2**32 for v in dpi):
-        raise CompressionError("이미지에 기록할 수 있는 DPI 범위를 벗어납니다.")
+        raise CompressionError(tr("이미지에 기록할 수 있는 DPI 범위를 벗어납니다."))
     data = asset.path.read_bytes()
     return {"TIFF": _tiff, "PNG": _png, "JPEG": _jpeg}[asset.format](data, dpi)

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
+from .language import tr
+
 
 @dataclass(frozen=True)
 class Mosaic:
@@ -42,29 +44,29 @@ class ImageEdits:
                 or self.crop_box[0] >= self.crop_box[2]
                 or self.crop_box[1] >= self.crop_box[3]
             ):
-                raise ValueError("자르기 영역은 이미지 안에 지정하세요.")
+                raise ValueError(tr("자르기 영역은 이미지 안에 지정하세요."))
         if self.crop_ratio is not None and (
             len(self.crop_ratio) != 2
             or any(not isinstance(v, int) or not 1 <= v <= 1_000_000 for v in self.crop_ratio)
         ):
-            raise ValueError("올바르지 않은 자르기 비율입니다.")
+            raise ValueError(tr("올바르지 않은 자르기 비율입니다."))
         if not math.isfinite(self.angle) or not -45 <= self.angle <= 45:
-            raise ValueError("기울기는 -45°부터 45°까지 조절할 수 있습니다.")
+            raise ValueError(tr("기울기는 -45°부터 45°까지 조절할 수 있습니다."))
         if (self.width is None) != (self.height is None):
-            raise ValueError("가로와 세로 크기를 함께 지정하세요.")
+            raise ValueError(tr("가로와 세로 크기를 함께 지정하세요."))
         if self.width is not None and (
             not 1 <= self.width <= 20000
             or not 1 <= self.height <= 20000
             or self.width * self.height > 100_000_000
         ):
-            raise ValueError("이미지 크기는 각 변 20,000 px, 전체 1억 픽셀 이내로 지정하세요.")
+            raise ValueError(tr("이미지 크기는 각 변 20,000 px, 전체 1억 픽셀 이내로 지정하세요."))
         if len(self.mosaics) > 200:
-            raise ValueError("한 이미지에 모자이크 영역은 최대 200개까지 지정할 수 있습니다.")
+            raise ValueError(tr("한 이미지에 모자이크 영역은 최대 200개까지 지정할 수 있습니다."))
         for region in self.mosaics:
             if len(region.points) != 4 or not 5 <= region.strength <= 100:
-                raise ValueError("올바르지 않은 모자이크 영역입니다.")
+                raise ValueError(tr("올바르지 않은 모자이크 영역입니다."))
             if any(not math.isfinite(v) or not 0 <= v <= 1 for p in region.points for v in p):
-                raise ValueError("모자이크 영역은 이미지 안에 지정하세요.")
+                raise ValueError(tr("모자이크 영역은 이미지 안에 지정하세요."))
 
 
 def rotation_layout(size: tuple[int, int], edits: ImageEdits):
@@ -168,7 +170,7 @@ def apply_edits(
     if not edits.active:
         return source
     if source.mode not in {"RGB", "RGBA", "L", "LA", "CMYK", "1"}:
-        raise ValueError("이 색상·비트 심도의 이미지는 편집을 지원하지 않습니다.")
+        raise ValueError(tr("이 색상·비트 심도의 이미지는 편집을 지원하지 않습니다."))
     im = source.copy()
     try:
         for region in edits.mosaics:
@@ -223,14 +225,14 @@ def apply_edits(
         if edits.rotation:
             if not edits.crop and edits.angle and im.mode not in {"RGBA", "LA"}:
                 if im.mode == "CMYK":
-                    raise ValueError("CMYK의 기울기 보정은 빈 여백 자동 자르기를 사용하세요.")
+                    raise ValueError(tr("CMYK의 기울기 보정은 빈 여백 자동 자르기를 사용하세요."))
                 old, im = im, im.convert("LA" if im.mode in {"L", "1"} else "RGBA")
                 old.close()
             rotated = im.rotate(edits.rotation, resample=Image.Resampling.BICUBIC, expand=True)
             im.close()
             im = rotated
             if im.size != expanded:
-                raise ValueError("회전 결과의 크기를 확인할 수 없습니다.")
+                raise ValueError(tr("회전 결과의 크기를 확인할 수 없습니다."))
         if box != (0, 0, *expanded):
             old, im = im, im.crop(box)
             old.close()

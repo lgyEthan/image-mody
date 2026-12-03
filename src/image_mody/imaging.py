@@ -17,6 +17,7 @@ from PIL import Image, ImageFile, ImageOps, PngImagePlugin, TiffImagePlugin, Uni
 
 from .budget import fit_quality, fit_scale
 from .edits import apply_edits
+from .language import tr
 from .models import Asset, CompressionError, Encoded, Settings, check_cancel
 
 pillow_heif.register_heif_opener(thumbnails=False)
@@ -105,7 +106,7 @@ def image_asset(path: Path, frame: int = 0) -> Asset:
 def probe(path: str | Path) -> Asset:
     path = Path(path).expanduser().resolve()
     if not path.is_file():
-        raise CompressionError(f"파일을 찾을 수 없습니다: {path.name}")
+        raise CompressionError(tr("파일을 찾을 수 없습니다: {0}", path.name))
     with path.open("rb") as source:
         is_pdf = b"%PDF-" in source.read(1024)
     if is_pdf:
@@ -121,7 +122,7 @@ def probe(path: str | Path) -> Asset:
         Image.DecompressionBombWarning,
         Image.DecompressionBombError,
     ) as exc:
-        raise CompressionError(f"이미지를 읽을 수 없습니다: {path.name} ({exc})") from exc
+        raise CompressionError(tr("이미지를 읽을 수 없습니다: {0} ({1})", path.name, exc)) from exc
 
 
 def discover(paths: list[Path]) -> Iterator[Path]:
@@ -178,16 +179,18 @@ def load_image(asset: Asset, frame: int = 0) -> tuple[Image.Image, list[str]]:
             im = edited
         if asset.edits.mosaics:
             notes.append(
-                "모자이크 원본 미리보기가 남지 않도록 촬영·위치 등 부가 메타데이터를 삭제했습니다."
+                tr(
+                    "모자이크 원본 미리보기가 남지 않도록 촬영·위치 등 부가 메타데이터를 삭제했습니다."
+                )
             )
     if asset.format in {"HEIF", "HEIC", "AVIF"}:
         # Pillow's public pipeline is 8-bit; never imply HDR preservation.
         notes.append(
-            "HEIC/AVIF는 8비트 SDR 경로로 처리합니다. HDR·보조 깊이 정보는 보존하지 않습니다."
+            tr("HEIC/AVIF는 8비트 SDR 경로로 처리합니다. HDR·보조 깊이 정보는 보존하지 않습니다.")
         )
     if im.mode in {"I", "F"} or im.mode.startswith("I;16"):
         notes.append(
-            "고비트 심도 이미지입니다. PNG/TIFF 원본 해상도 출력만 비트 심도를 보존합니다."
+            tr("고비트 심도 이미지입니다. PNG/TIFF 원본 해상도 출력만 비트 심도를 보존합니다.")
         )
     return im, notes
 
@@ -220,7 +223,9 @@ def resize_to(im: Image.Image, size: tuple[int, int]) -> Image.Image:
         return im.resize(size, Image.Resampling.NEAREST)
     if im.mode in {"I", "F"} or im.mode.startswith("I;16"):
         raise CompressionError(
-            "고비트 심도 이미지의 해상도 변경은 지원하지 않습니다. 원본 해상도와 TIFF/PNG를 선택하세요."
+            tr(
+                "고비트 심도 이미지의 해상도 변경은 지원하지 않습니다. 원본 해상도와 TIFF/PNG를 선택하세요."
+            )
         )
     return im.resize(size, Image.Resampling.LANCZOS, reducing_gap=3.0)
 
@@ -230,9 +235,9 @@ def _rgb(im: Image.Image) -> Image.Image:
     if im.mode in {"RGB", "RGBA", "L", "LA", "1"}:
         return im
     if im.mode == "CMYK":
-        raise CompressionError("CMYK 색 공간을 그대로 보존하려면 TIFF 출력을 사용하세요.")
+        raise CompressionError(tr("CMYK 색 공간을 그대로 보존하려면 TIFF 출력을 사용하세요."))
     raise CompressionError(
-        "이 비트 심도는 선택한 형식으로 보존할 수 없습니다. TIFF 또는 PNG를 선택하세요."
+        tr("이 비트 심도는 선택한 형식으로 보존할 수 없습니다. TIFF 또는 PNG를 선택하세요.")
     )
 
 
@@ -265,7 +270,7 @@ def jpeg_metadata(
 
     def marker(number: int, payload: bytes) -> bytes:
         if len(payload) > 65533:
-            raise CompressionError("메타데이터가 JPEG 한 구간에 저장하기에 너무 큽니다.")
+            raise CompressionError(tr("메타데이터가 JPEG 한 구간에 저장하기에 너무 큽니다."))
         return b"\xff" + bytes([number]) + struct.pack(">H", len(payload) + 2) + payload
 
     metadata = marker(0xE1, _exif(dpi, im))
@@ -278,7 +283,7 @@ def jpeg_metadata(
     if icc:
         chunks = [icc[i : i + 65519] for i in range(0, len(icc), 65519)]
         if len(chunks) > 255:
-            raise CompressionError("ICC 프로파일이 JPEG에 저장하기에 너무 큽니다.")
+            raise CompressionError(tr("ICC 프로파일이 JPEG에 저장하기에 너무 큽니다."))
         metadata += b"".join(
             marker(0xE2, b"ICC_PROFILE\0" + bytes([i + 1, len(chunks)]) + chunk)
             for i, chunk in enumerate(chunks)
@@ -315,20 +320,22 @@ def encode_pixels(
     if fmt != "tiff" and not (fmt == "png" and im.mode.startswith(("I", "L"))):
         im = _rgb(im)
     if fmt == "png" and im.mode == "F":
-        raise CompressionError("부동소수점 이미지는 TIFF로 저장하세요.")
+        raise CompressionError(tr("부동소수점 이미지는 TIFF로 저장하세요."))
     if fmt == "png" and im.mode == "I":
         low, high = im.getextrema()
         if low < 0 or high > 65535:
-            raise CompressionError("16비트 범위를 넘는 정수 이미지는 TIFF로 저장하세요.")
+            raise CompressionError(tr("16비트 범위를 넘는 정수 이미지는 TIFF로 저장하세요."))
     if fmt in {"jpeg", "avif", "webp"} and im.mode not in {"RGB", "RGBA", "L", "LA", "1"}:
-        raise CompressionError("고비트 심도 이미지는 TIFF/PNG로 저장하세요.")
+        raise CompressionError(tr("고비트 심도 이미지는 TIFF/PNG로 저장하세요."))
     icc = im.info.get("icc_profile")
     if im.mode in {"L", "LA"} and icc and fmt in {"webp", "avif"}:
-        raise CompressionError("회색조 색상 프로파일을 그대로 보존하려면 PNG/TIFF를 사용하세요.")
+        raise CompressionError(
+            tr("회색조 색상 프로파일을 그대로 보존하려면 PNG/TIFF를 사용하세요.")
+        )
     if fmt == "jpeg":
         if "A" in im.getbands():
             raise CompressionError(
-                "JPEG는 투명도를 보존할 수 없습니다. PNG, WebP 또는 TIFF를 선택하세요."
+                tr("JPEG는 투명도를 보존할 수 없습니다. PNG, WebP 또는 TIFF를 선택하세요.")
             )
         if settings.jpeg_engine == "jpegli" and im.mode not in {"CMYK", "L", "1"}:
             rgb = im.convert("RGB")
@@ -413,14 +420,16 @@ def compress_image(asset: Asset, settings: Settings, cancel: Event | None = None
     settings.validate()
     check_cancel(cancel)
     if asset.edits.active and asset.frames > 1:
-        raise CompressionError("편집은 단일 이미지에만 적용할 수 있습니다.")
+        raise CompressionError(tr("편집은 단일 이미지에만 적용할 수 있습니다."))
     if asset.edits.mosaics:
         # Camera maker notes / XMP can embed an unredacted original thumbnail.
         settings = replace(settings, strip_metadata=True)
     if asset.frames > 1:
         if asset.format != "TIFF":
             raise CompressionError(
-                "움직임이나 여러 이미지를 잃지 않도록 이 다중 프레임 파일의 변환을 중단했습니다."
+                tr(
+                    "움직임이나 여러 이미지를 잃지 않도록 이 다중 프레임 파일의 변환을 중단했습니다."
+                )
             )
         return _compress_multipage_tiff(asset, settings, cancel)
     return _compress_image_frame(asset, settings, cancel)
@@ -429,7 +438,7 @@ def compress_image(asset: Asset, settings: Settings, cancel: Event | None = None
 def _compress_multipage_tiff(asset: Asset, settings: Settings, cancel) -> Encoded:
     if settings.output_format not in {"auto", "tiff"}:
         raise CompressionError(
-            "여러 페이지를 한 파일에 유지하려면 TIFF를 선택하세요. PDF로 합치기도 가능합니다."
+            tr("여러 페이지를 한 파일에 유지하려면 TIFF를 선택하세요. PDF로 합치기도 가능합니다.")
         )
     if (
         settings.mode == "size"
@@ -446,7 +455,7 @@ def _compress_multipage_tiff(asset: Asset, settings: Settings, cancel) -> Encode
             asset.dpi_x,
             asset.dpi_y,
             pages=asset.frames,
-            details="TIFF · 원본 데이터 유지",
+            details=tr("TIFF · 원본 데이터 유지"),
         )
     frames = []
     notes = []
@@ -492,7 +501,7 @@ def _compress_multipage_tiff(asset: Asset, settings: Settings, cancel) -> Encode
                 max(dpis),
                 warnings=list(dict.fromkeys(notes)),
                 pages=len(frames),
-                details=f"TIFF · {len(frames)}쪽 유지 · 무손실 코덱",
+                details=tr("TIFF · {0}쪽 유지 · 무손실 코덱", len(frames)),
             )
 
         result = candidate(1.0)
@@ -530,7 +539,10 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
         notes = []
         if asset.dpi_x is None:
             notes.append(
-                f"원본 DPI 정보 없음: {settings.reference_dpi:g} DPI를 인쇄 크기의 기준으로 가정했습니다."
+                tr(
+                    "원본 DPI 정보 없음: {0:g} DPI를 인쇄 크기의 기준으로 가정했습니다.",
+                    settings.reference_dpi,
+                )
             )
         return Encoded(
             asset.path.read_bytes(),
@@ -540,14 +552,17 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
             asset.width / inches[0],
             asset.height / inches[1],
             warnings=notes,
-            details=f"{fmt.upper()} · 이미 용량 상한 이내여서 원본 데이터 유지",
+            details=tr("{0} · 이미 용량 상한 이내여서 원본 데이터 유지", fmt.upper()),
         )
     im, notes = load_image(asset)
     resized_cache = None
     try:
         if asset.dpi_x is None and settings.print_width_mm is None:
             notes.append(
-                f"원본 DPI 정보 없음: {settings.reference_dpi:g} DPI를 인쇄 크기의 기준으로 가정했습니다."
+                tr(
+                    "원본 DPI 정보 없음: {0:g} DPI를 인쇄 크기의 기준으로 가정했습니다.",
+                    settings.reference_dpi,
+                )
             )
         inches = asset.inches(settings)
         max_scale = 1.0
@@ -586,7 +601,7 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
                 *dpi,
                 quality if lossy else None,
                 list(notes),
-                details=f"{fmt.upper()} · {'사진 압축' if lossy else '무손실'}",
+                details=f"{fmt.upper()} · {tr('사진 압축') if lossy else tr('무손실')}",
             )
 
         alpha_avif = fmt == "avif" and "A" in im.getbands()
@@ -608,14 +623,16 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
         ):
             result.data = asset.path.read_bytes()
             result.quality = None
-            result.details = f"{fmt.upper()} · 기존 파일이 더 효율적이어서 원본 데이터 유지"
+            result.details = tr("{0} · 기존 파일이 더 효율적이어서 원본 데이터 유지", fmt.upper())
         if settings.mode == "size":
             result, scale = fit_scale(
                 lambda value: candidate(value, floor), result, settings.max_bytes, min_scale
             )
             if not result.target_met:
                 result.warnings.append(
-                    "1픽셀까지 축소해도 파일 헤더·색상 프로파일이 용량 상한보다 큽니다. 용량 상한을 늘려주세요."
+                    tr(
+                        "1픽셀까지 축소해도 파일 헤더·색상 프로파일이 용량 상한보다 큽니다. 용량 상한을 늘려주세요."
+                    )
                 )
                 return result
             if lossy:
@@ -642,15 +659,17 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
                         correction.data = optimized
                     if correction.size_bytes <= settings.max_bytes:
                         result = correction
-            result.details += f" · 상한의 {result.size_bytes / settings.max_bytes:.1%} 사용"
+            result.details += tr(" · 상한의 {0:.1%} 사용", result.size_bytes / settings.max_bytes)
             if (
                 result.width,
                 result.height,
             ) == im.size and result.size_bytes < settings.max_bytes * 0.985:
-                result.details += " · 원본 해상도 유지" if lossy else " · 원본 해상도, 무손실"
+                result.details += (
+                    tr(" · 원본 해상도 유지") if lossy else tr(" · 원본 해상도, 무손실")
+                )
         if min(result.dpi_x, result.dpi_y) < 299.5:
             result.warnings.append(
-                "출력 해상도가 300 DPI 미만입니다. 인쇄 크기와 제출 기준을 확인하세요."
+                tr("출력 해상도가 300 DPI 미만입니다. 인쇄 크기와 제출 기준을 확인하세요.")
             )
         if (
             settings.mode == "dpi"
@@ -658,11 +677,13 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
             and min(result.dpi_x, result.dpi_y) + 1 < settings.target_dpi
         ):
             result.warnings.append(
-                "원본 해상도가 낮아 목표 DPI에 미달합니다. 확대 보간은 하지 않았습니다."
+                tr("원본 해상도가 낮아 목표 DPI에 미달합니다. 확대 보간은 하지 않았습니다.")
             )
         if asset.frames == 1 and result.size_bytes > asset.size_bytes:
             result.warnings.append(
-                "지정한 형식·품질의 결과가 원본보다 큽니다. 다른 형식이나 용량 상한을 선택할 수 있습니다."
+                tr(
+                    "지정한 형식·품질의 결과가 원본보다 큽니다. 다른 형식이나 용량 상한을 선택할 수 있습니다."
+                )
             )
         check_cancel(cancel)
         return result
@@ -678,7 +699,7 @@ def quick_estimate(asset: Asset, settings: Settings) -> tuple[float | None, int,
         return (
             None,
             settings.max_bytes if settings.mode == "size" else asset.size_bytes,
-            "PDF 내부 이미지 분석 필요",
+            tr("PDF 내부 이미지 분석 필요"),
         )
     width_in, height_in = asset.inches(settings)
     width, height = asset.pixel_size
@@ -693,7 +714,7 @@ def quick_estimate(asset: Asset, settings: Settings) -> tuple[float | None, int,
     return (
         dpi * ratio,
         int(estimated_bytes * ratio * ratio),
-        "빠른 추정 · 원본 용량 기준",
+        tr("빠른 추정 · 원본 용량 기준"),
     )
 
 
@@ -752,7 +773,7 @@ def sample_estimate(asset: Asset, settings: Settings, sample: bytes, cancel=None
         and asset.size_bytes <= settings.max_bytes
     ):
         dpi = min(asset.width / asset.inches(settings)[0], asset.height / asset.inches(settings)[1])
-        return dpi, asset.size_bytes, "빠른 추정 · 원본이 이미 상한 이내"
+        return dpi, asset.size_bytes, tr("빠른 추정 · 원본이 이미 상한 이내")
     with Image.open(io.BytesIO(sample)) as im:
         im.load()
         # Carry the source ICC length separately when actual output is calculated.
@@ -779,7 +800,7 @@ def sample_estimate(asset: Asset, settings: Settings, sample: bytes, cancel=None
         return (
             dpi,
             min(settings.max_bytes, predicted),
-            "빠른 추정 · 이미지 표본 기준, 실제 결과와 차이 가능",
+            tr("빠른 추정 · 이미지 표본 기준, 실제 결과와 차이 가능"),
         )
 
 

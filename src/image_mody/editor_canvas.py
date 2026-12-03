@@ -4,6 +4,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from .language import tr
+
 MOSAIC, SIZE, ROTATE, CROP = range(4)
 
 
@@ -20,11 +22,11 @@ class EditorCanvas(QWidget):
         self.crop_box = (0.0, 0.0, 1.0, 1.0)
         self.crop_ratio = None
         self.crop_size = (1, 1)
-        self.message = "미리보기 준비 중…"
+        self.message = tr("미리보기 준비 중…")
         self.setMinimumSize(320, 260)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("이미지 편집 미리보기")
+        self.setAccessibleName(tr("이미지 편집 미리보기"))
 
     def image_rect(self):
         if self.pixmap.isNull():

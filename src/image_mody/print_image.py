@@ -10,6 +10,7 @@ import pikepdf as p
 from PIL import Image, TiffImagePlugin
 
 from .imaging import _exif, load_image
+from .language import tr
 from .models import CompressionError
 from .paper import PT_PER_MM, num, source_mm
 from .pdf import _append_raster_page
@@ -20,7 +21,9 @@ from .print_pdf import numbers
 def _inspect(asset):
     if asset.frames != 1:
         raise CompressionError(
-            "사진 인쇄 배치는 단일 이미지에서 사용할 수 있습니다. 여러 페이지 PDF는 전체 페이지를 지원합니다."
+            tr(
+                "사진 인쇄 배치는 단일 이미지에서 사용할 수 있습니다. 여러 페이지 PDF는 전체 페이지를 지원합니다."
+            )
         )
     with Image.open(asset.path) as im:
         profile = im.info.get("icc_profile")
@@ -37,7 +40,7 @@ def _inspect(asset):
                 profile = SRGB
             elif any(k in im.info for k in ("gamma", "chromaticity", "cicp", "srgb")):
                 raise CompressionError(
-                    "이 PNG의 색상 선언을 유지하려면 원본 형식으로 인쇄 크기만 변경하세요."
+                    tr("이 PNG의 색상 선언을 유지하려면 원본 형식으로 인쇄 크기만 변경하세요.")
                 )
         if im.format in {"HEIF", "HEIC", "AVIF"}:
             if (
@@ -48,7 +51,9 @@ def _inspect(asset):
                 and not profile
             ):
                 raise CompressionError(
-                    "HDR·보조 이미지 또는 NCLX 색상 정보가 있는 파일입니다. 인쇄용 ICC가 포함된 SDR 사본을 사용하세요."
+                    tr(
+                        "HDR·보조 이미지 또는 NCLX 색상 정보가 있는 파일입니다. 인쇄용 ICC가 포함된 SDR 사본을 사용하세요."
+                    )
                 )
         if im.format == "PNG":
             with asset.path.open("rb") as f:
@@ -79,7 +84,7 @@ def _photo_matrix(orientation, width, height, x, y):
 def _image_pdf(asset, paper, ref, colors, depth, profile):
     x, y, w, h = paper.frame(*source_mm(asset, ref))
     if x + w <= 0 or y + h <= 0 or x >= paper.width_mm or y >= paper.height_mm:
-        raise CompressionError("사진이 용지 밖에 있습니다.")
+        raise CompressionError(tr("사진이 용지 밖에 있습니다."))
     orientation = 1
     pdf = None
     direct = (
@@ -100,7 +105,7 @@ def _image_pdf(asset, paper, ref, colors, depth, profile):
             pdf = p.Pdf.open(io.BytesIO(encoded))
             image = pdf.pages[0].Resources.XObject.Im0
             if int(image.BitsPerComponent) < depth:
-                raise CompressionError("이 이미지는 PDF로 옮기면 비트 심도가 낮아집니다.")
+                raise CompressionError(tr("이 이미지는 PDF로 옮기면 비트 심도가 낮아집니다."))
             # Preserve PNG sRGB declarations and camera ICC profiles even when
             # the image-to-PDF adapter only supplies a device color space.
             if profile:
@@ -134,7 +139,7 @@ def _image_pdf(asset, paper, ref, colors, depth, profile):
             pdf = None
     if pdf is None:
         if depth > 8:
-            raise CompressionError("이 고비트 이미지의 손실 없는 PDF 배치를 지원하지 않습니다.")
+            raise CompressionError(tr("이 고비트 이미지의 손실 없는 PDF 배치를 지원하지 않습니다."))
         pdf = p.Pdf.new()
         try:
             im, _ = load_image(asset)
@@ -161,7 +166,7 @@ def _image_pdf(asset, paper, ref, colors, depth, profile):
                         with cms.pixels(im, im.info.get("icc_profile")) as out:
                             _append_raster_page(pdf, out, (1, 1))
                 elif not _append_raster_page(pdf, im, (1, 1)):
-                    raise CompressionError("이 이미지의 채널을 유지하려면 TIFF로 저장하세요.")
+                    raise CompressionError(tr("이 이미지의 채널을 유지하려면 TIFF로 저장하세요."))
         except BaseException:
             pdf.close()
             raise
@@ -187,7 +192,7 @@ def _image_pdf(asset, paper, ref, colors, depth, profile):
 def _image_tiff(asset, paper, ref, colors, depth, profile):
     if depth > 8 and (colors or asset.color_mode not in {"I;16", "I;16L", "I;16B", "I", "F"}):
         raise CompressionError(
-            "채널당 비트 심도를 유지하려면 색상 원본 유지와 PDF 배치를 사용하세요."
+            tr("채널당 비트 심도를 유지하려면 색상 원본 유지와 PDF 배치를 사용하세요.")
         )
     im, _ = load_image(asset)
     with im:
@@ -198,15 +203,17 @@ def _image_tiff(asset, paper, ref, colors, depth, profile):
         cw, ch = round(paper.width_mm * xppm), round(paper.height_mm * yppm)
         if min(cw, ch) < 1 or cw * ch > 100_000_000:
             raise CompressionError(
-                "이 배치의 TIFF 캔버스가 1픽셀 미만이거나 1억 픽셀을 초과합니다. PDF로 저장하거나 배율을 조절하세요."
+                tr(
+                    "이 배치의 TIFF 캔버스가 1픽셀 미만이거나 1억 픽셀을 초과합니다. PDF로 저장하거나 배율을 조절하세요."
+                )
             )
         left, top = round(x * xppm), round(y * yppm)
         if left + im.width <= 0 or top + im.height <= 0 or left >= cw or top >= ch:
-            raise CompressionError("사진이 용지 밖에 있습니다.")
+            raise CompressionError(tr("사진이 용지 밖에 있습니다."))
         if colors:
             cms = ColorTransform(colors)
             if "A" in im.getbands() and cms.mode == "CMYK":
-                raise CompressionError("CMYK와 투명도를 함께 유지하려면 PDF로 저장하세요.")
+                raise CompressionError(tr("CMYK와 투명도를 함께 유지하려면 PDF로 저장하세요."))
             pixels = cms.pixels(im, im.info.get("icc_profile"))
         else:
             pixels = im
@@ -257,10 +264,10 @@ def _image_tiff(asset, paper, ref, colors, depth, profile):
 
 def print_image(asset, paper, reference_dpi, output, colors=None):
     if not math.isfinite(reference_dpi) or reference_dpi <= 0:
-        raise CompressionError("기준 DPI는 0보다 커야 합니다.")
+        raise CompressionError(tr("기준 DPI는 0보다 커야 합니다."))
     depth, profile = _inspect(asset)
     if output == "pdf":
         return _image_pdf(asset, paper, reference_dpi, colors, depth, profile)
     if output == "tiff":
         return _image_tiff(asset, paper, reference_dpi, colors, depth, profile)
-    raise CompressionError("PDF 또는 TIFF를 선택하세요.")
+    raise CompressionError(tr("PDF 또는 TIFF를 선택하세요."))

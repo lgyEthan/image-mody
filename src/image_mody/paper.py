@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass
 from decimal import Decimal
 
+from .language import tr
 from .models import CompressionError
 
 PT_PER_MM = 72 / 25.4
@@ -38,7 +39,7 @@ Box = tuple[float, float, float, float]
 
 def num(value: float) -> str:
     if not math.isfinite(value):
-        raise CompressionError("유효하지 않은 페이지 좌표입니다.")
+        raise CompressionError(tr("유효하지 않은 페이지 좌표입니다."))
     return format(Decimal(f"{value:.12f}").normalize(), "f")
 
 
@@ -52,11 +53,11 @@ class Paper:
 
     def __post_init__(self):
         if not all(math.isfinite(x) and 0.1 <= x <= 5080 for x in (self.width_mm, self.height_mm)):
-            raise CompressionError("용지 크기는 각 변이 0.1–5080 mm여야 합니다.")
+            raise CompressionError(tr("용지 크기는 각 변이 0.1–5080 mm여야 합니다."))
         if not math.isfinite(self.zoom) or not 0.01 <= self.zoom <= 100:
-            raise CompressionError("배율은 1–10000%여야 합니다.")
+            raise CompressionError(tr("배율은 1–10000%여야 합니다."))
         if not all(math.isfinite(x) for x in (self.offset_x, self.offset_y)):
-            raise CompressionError("배치 좌표를 확인하세요.")
+            raise CompressionError(tr("배치 좌표를 확인하세요."))
 
     def frame(self, source_width, source_height):
         """Displayed artwork rectangle in sheet mm, with unchanged physical aspect ratio."""
@@ -74,10 +75,10 @@ class Paper:
 
 def box_values(value) -> Box:
     if value is None or len(value) != 4:
-        raise CompressionError("PDF 페이지 상자를 읽을 수 없습니다.")
+        raise CompressionError(tr("PDF 페이지 상자를 읽을 수 없습니다."))
     left, bottom, right, top = map(float, value)
     if not all(map(math.isfinite, (left, bottom, right, top))) or right <= left or top <= bottom:
-        raise CompressionError("PDF 페이지 상자의 좌표가 올바르지 않습니다.")
+        raise CompressionError(tr("PDF 페이지 상자의 좌표가 올바르지 않습니다."))
     return left, bottom, right, top
 
 
@@ -91,7 +92,7 @@ def inherited(obj, key, default=None):
         if key in obj:
             return obj[key]
         if obj.objgen in seen:
-            raise CompressionError("PDF 페이지 트리에 순환 참조가 있습니다.")
+            raise CompressionError(tr("PDF 페이지 트리에 순환 참조가 있습니다."))
         seen.add(obj.objgen)
         obj = obj.get("/Parent")
     return default
@@ -111,7 +112,7 @@ class PageGeometry:
         rotation = float(inherited(obj, "/Rotate", 0)) % 360
         unit = float(obj.get("/UserUnit", 1))
         if rotation not in (0, 90, 180, 270) or not math.isfinite(unit) or not 0 < unit <= 75000:
-            raise CompressionError("PDF 페이지 회전 또는 UserUnit 값이 올바르지 않습니다.")
+            raise CompressionError(tr("PDF 페이지 회전 또는 UserUnit 값이 올바르지 않습니다."))
         return cls(media, crop, int(rotation), unit)
 
     @property
@@ -124,7 +125,7 @@ class PageGeometry:
         w, h = self.points
         x, y, fw, fh = paper.frame(w / PT_PER_MM, h / PT_PER_MM)
         if x >= paper.width_mm or y >= paper.height_mm or x + fw <= 0 or y + fh <= 0:
-            raise CompressionError("이미지가 용지 밖에 있습니다. 위치를 다시 맞춰 주세요.")
+            raise CompressionError(tr("이미지가 용지 밖에 있습니다. 위치를 다시 맞춰 주세요."))
         k = PT_PER_MM
         W, H = paper.width_mm * k, paper.height_mm * k
         x, y, fw, fh = x * k, y * k, fw * k, fh * k

@@ -6,6 +6,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from .language import tr
+
 
 class PrintCanvas(QWidget):
     changed = Signal(object)
@@ -14,9 +16,9 @@ class PrintCanvas(QWidget):
         super().__init__(parent)
         self.setMinimumSize(260, 280)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("인쇄 배치")
+        self.setAccessibleName(tr("인쇄 배치"))
         self.setToolTip(
-            "사진을 드래그해 옮기거나 모서리로 크기를 조절하세요. 방향키로도 옮길 수 있습니다."
+            tr("사진을 드래그해 옮기거나 모서리로 크기를 조절하세요. 방향키로도 옮길 수 있습니다.")
         )
         self.setMouseTracking(True)
         self.paper = None

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .language import tr
+
 
 def run_job(
     connection,
@@ -47,7 +49,7 @@ def run_job(
                 except Cancelled:
                     raise
                 except Exception:
-                    rows, notes = [], ["이 PDF의 이미지 배치를 모두 읽을 수 없습니다."]
+                    rows, notes = [], [tr("이 PDF의 이미지 배치를 모두 읽을 수 없습니다.")]
                 connection.send(("pdf-dpi", rows, notes))
         elif kind == "print-preview":
             from .imaging import thumbnail

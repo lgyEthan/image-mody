@@ -16,6 +16,7 @@ from pikepdf import Array, Dictionary, Name, Pdf, PdfImage
 from PIL import Image
 
 from .budget import fit_quality, fit_scale
+from .language import tr
 from .models import Asset, CompressionError, Encoded, Settings, check_cancel
 from .paper import PageGeometry
 
@@ -42,12 +43,16 @@ def open_pdf(source: Path | bytes) -> Pdf:
     try:
         pdf = Pdf.open(io.BytesIO(source) if isinstance(source, bytes) else source)
     except pikepdf.PasswordError as exc:
-        raise CompressionError("암호가 설정된 PDF입니다. 암호를 해제한 사본을 불러오세요.") from exc
+        raise CompressionError(
+            tr("암호가 설정된 PDF입니다. 암호를 해제한 사본을 불러오세요.")
+        ) from exc
     except (pikepdf.PdfError, OSError) as exc:
-        raise CompressionError(f"PDF를 읽을 수 없습니다: {exc}") from exc
+        raise CompressionError(tr("PDF를 읽을 수 없습니다: {0}", exc)) from exc
     if pdf.is_encrypted:
         pdf.close()
-        raise CompressionError("암호화된 PDF는 지원하지 않습니다. 암호를 해제한 사본을 사용하세요.")
+        raise CompressionError(
+            tr("암호화된 PDF는 지원하지 않습니다. 암호를 해제한 사본을 사용하세요.")
+        )
     return pdf
 
 
@@ -55,14 +60,14 @@ def probe_pdf(path: Path) -> Asset:
     with open_pdf(path) as pdf:
         sizes = [PageGeometry.read(page.obj).points for page in pdf.pages]
         if not sizes:
-            raise CompressionError("페이지가 없는 PDF입니다.")
+            raise CompressionError(tr("페이지가 없는 PDF입니다."))
         return Asset(path, "PDF", path.stat().st_size, frames=len(sizes), page_sizes=tuple(sizes))
 
 
 def _check_signatures(pdf: Pdf) -> None:
     for obj in pdf.objects:
         if isinstance(obj, Dictionary) and (obj.get("/Type") == Name.Sig or "/ByteRange" in obj):
-            raise CompressionError("전자서명이 있는 PDF입니다. 서명 전 원본을 사용하세요.")
+            raise CompressionError(tr("전자서명이 있는 PDF입니다. 서명 전 원본을 사용하세요."))
 
 
 @dataclass
@@ -122,15 +127,17 @@ def placements(
     def walk(stream, resources, initial: Matrix, ancestors: frozenset, page_number, depth: int = 0):
         check_cancel(cancel)
         if depth > 30:
-            raise CompressionError("PDF Form 구조가 너무 깊어 이미지 변경을 생략합니다.")
+            raise CompressionError(tr("PDF Form 구조가 너무 깊어 이미지 변경을 생략합니다."))
         ctm, stack = initial, []
         for instruction in pikepdf.parse_content_stream(stream):
             check_cancel(cancel)
             if isinstance(instruction, pikepdf.ContentStreamInlineImage):
-                notes.append("인라인 이미지는 원본을 보존했습니다.")
+                notes.append(tr("인라인 이미지는 원본을 보존했습니다."))
                 if report is not None:
                     image = instruction.iimage
-                    record(page_number, "인라인", image.width, image.height, ctm, image.image_mask)
+                    record(
+                        page_number, tr("인라인"), image.width, image.height, ctm, image.image_mask
+                    )
                 continue
             operands, operator = instruction
             op = str(operator)
@@ -138,7 +145,9 @@ def placements(
                 stack.append(ctm)
             elif op == "Q":
                 if not stack:
-                    raise CompressionError("PDF 그래픽 상태가 불완전해 이미지 변경을 생략합니다.")
+                    raise CompressionError(
+                        tr("PDF 그래픽 상태가 불완전해 이미지 변경을 생략합니다.")
+                    )
                 ctm = stack.pop()
             elif op == "cm":
                 ctm = multiply(ctm, tuple(map(float, operands)))
@@ -146,7 +155,7 @@ def placements(
                 xobjects = resources.get("/XObject", Dictionary())
                 obj = xobjects.get(str(operands[0]))
                 if obj is None:
-                    raise CompressionError("PDF 이미지 리소스 참조를 해석할 수 없습니다.")
+                    raise CompressionError(tr("PDF 이미지 리소스 참조를 해석할 수 없습니다."))
                 key = obj.objgen
                 if obj.get("/Subtype") == Name.Image:
                     w, h = dimensions(ctm)
@@ -169,7 +178,7 @@ def placements(
                 elif obj.get("/Subtype") == Name.Form:
                     if key in ancestors:
                         raise CompressionError(
-                            "순환 PDF Form 참조가 있어 이미지 변경을 생략합니다."
+                            tr("순환 PDF Form 참조가 있어 이미지 변경을 생략합니다.")
                         )
                     form_resources = obj.get("/Resources", resources)
                     # Patterns, Type3 glyphs and appearance streams are deliberately unmodified.
@@ -290,7 +299,7 @@ class PDFWorkspace:
             except (pikepdf.PdfError, ValueError, TypeError, CompressionError) as exc:
                 check_cancel(cancel)
                 self.images, self.protected = {}, set()
-                self.notes = [f"이미지 구조 분석을 생략하고 무손실 최적화만 수행: {exc}"]
+                self.notes = [tr("이미지 구조 분석을 생략하고 무손실 최적화만 수행: {0}", exc)]
         except BaseException:
             self.pdf.close()
             raise
@@ -329,7 +338,7 @@ class PDFWorkspace:
         owned = im is not None
         if im is None:
             if full_size[0] * full_size[1] > Image.MAX_IMAGE_PIXELS:
-                raise ValueError("PDF 이미지가 안전한 디코딩 크기를 초과합니다.")
+                raise ValueError(tr("PDF 이미지가 안전한 디코딩 크기를 초과합니다."))
             im = PdfImage(obj).as_pil_image()
             im.load()
             if "/SMask" in obj and im.mode in {"RGBA", "LA"}:
@@ -338,7 +347,7 @@ class PDFWorkspace:
                 im = colors
             if im.mode not in {"RGB", "L"}:
                 im.close()
-                raise ValueError("지원하지 않는 PDF 색상 모델")
+                raise ValueError(tr("지원하지 않는 PDF 색상 모델"))
             self.artwork[key] = im.getcolors(256) is not None
         if size == full_size:
             return im, owned or self._remember(cache_key, im)
@@ -426,7 +435,7 @@ def _pdf_candidate(
                             masked += int("/SMask" in obj)
                     except (pikepdf.PdfError, NotImplementedError, ValueError, OSError) as exc:
                         skipped += 1
-                        notes.append(f"일부 PDF 이미지를 보존했습니다: {exc}")
+                        notes.append(tr("일부 PDF 이미지를 보존했습니다: {0}", exc))
                     finally:
                         if resized is not None and not cached:
                             resized.close()
@@ -439,24 +448,28 @@ def _pdf_candidate(
             data = source
         if skipped:
             notes.append(
-                f"마스크·특수 색상·고비트 심도 등 이미지 {skipped}개는 원본을 보존했습니다."
+                tr("마스크·특수 색상·고비트 심도 등 이미지 {0}개는 원본을 보존했습니다.", skipped)
             )
         if dpi_limit and any(value > dpi_limit + 2 for value in dpi_values):
             notes.append(
-                "일부 이미지는 보존 조건 또는 기존 압축 효율 때문에 지정 DPI보다 높게 유지됩니다."
+                tr(
+                    "일부 이미지는 보존 조건 또는 기존 압축 효율 때문에 지정 DPI보다 높게 유지됩니다."
+                )
             )
         low, high = (min(dpi_values), max(dpi_values)) if dpi_values else (None, None)
         if low is not None and low < 299.5:
             notes.append(
-                "일부 이미지가 300 DPI 미만입니다. 원본에 이미 저해상도 이미지가 포함됐을 수 있습니다."
+                tr(
+                    "일부 이미지가 300 DPI 미만입니다. 원본에 이미 저해상도 이미지가 포함됐을 수 있습니다."
+                )
             )
-        detail = f"{len(pdf.pages)}쪽 · 이미지 {changed}개 최적화 · 텍스트/벡터 유지"
+        detail = tr("{0}쪽 · 이미지 {1}개 최적화 · 텍스트/벡터 유지", len(pdf.pages), changed)
         if masked:
-            detail += f" · 투명도 마스크 {masked}개 유지"
+            detail += tr(" · 투명도 마스크 {0}개 유지", masked)
         if low is not None:
-            detail += f" · 이미지 {low:.0f}–{high:.0f} DPI"
+            detail += tr(" · 이미지 {0:.0f}–{1:.0f} DPI", low, high)
         else:
-            detail += " · 측정 가능한 이미지 DPI 없음"
+            detail += tr(" · 측정 가능한 이미지 DPI 없음")
         return Encoded(
             data,
             ".pdf",
@@ -495,7 +508,7 @@ def compress_pdf(source: Path | bytes, settings: Settings, cancel: Event | None 
         # A lossless result already retains all available detail; do not pad it.
         original = candidate(None, 100, True)
         if original.size_bytes <= settings.max_bytes:
-            original.details += " · 무손실 최적화로 목표 충족"
+            original.details += tr(" · 무손실 최적화로 목표 충족")
             return original
         max_dpi = min(original.dpi_y or 9600, 9600)
         full = candidate(max_dpi, settings.min_quality)
@@ -514,7 +527,9 @@ def compress_pdf(source: Path | bytes, settings: Settings, cancel: Event | None 
         )
         if not best.target_met:
             best.warnings.append(
-                "이미지를 최소 픽셀까지 줄여도 텍스트·벡터·보존 이미지·문서 구조가 용량 상한보다 큽니다. 용량 상한을 늘려주세요."
+                tr(
+                    "이미지를 최소 픽셀까지 줄여도 텍스트·벡터·보존 이미지·문서 구조가 용량 상한보다 큽니다. 용량 상한을 늘려주세요."
+                )
             )
             return best
         if settings.content != "artwork":
@@ -524,7 +539,7 @@ def compress_pdf(source: Path | bytes, settings: Settings, cancel: Event | None 
                 settings.min_quality,
                 settings.max_bytes,
             )
-        best.details += f" · 상한의 {best.size_bytes / settings.max_bytes:.1%} 사용"
+        best.details += tr(" · 상한의 {0:.1%} 사용", best.size_bytes / settings.max_bytes)
         return best
 
 
@@ -538,10 +553,10 @@ def rasterize_pdf(data: bytes, settings: Settings, cancel=None) -> Encoded:
         _check_signatures(original)
         sizes = [PageGeometry.read(page.obj).points for page in original.pages]
     if not sizes:
-        raise CompressionError("페이지가 없는 PDF입니다.")
+        raise CompressionError(tr("페이지가 없는 PDF입니다."))
     expected = [tuple(max(1, math.ceil(v * dpi / 72 - 1e-9)) for v in size) for size in sizes]
     if any(w * h > 205_000_000 or max(w, h) > 30_000 for w, h in expected):
-        raise CompressionError("페이지 이미지가 너무 큽니다. DPI를 낮춰 주세요.")
+        raise CompressionError(tr("페이지 이미지가 너무 큽니다. DPI를 낮춰 주세요."))
     with PDFIUM_LOCK, pypdfium2.PdfDocument(data) as rendered, Pdf.new() as output:
         rendered.init_forms()
         profile = output.make_stream(SRGB)
@@ -559,7 +574,7 @@ def rasterize_pdf(data: bytes, settings: Settings, cancel=None) -> Encoded:
                             for got, want in zip(shown.size, (w, h), strict=True)
                         ):
                             raise CompressionError(
-                                "PDF 렌더러에서 원본 용지 비율을 확인할 수 없습니다."
+                                tr("PDF 렌더러에서 원본 용지 비율을 확인할 수 없습니다.")
                             )
                         with (
                             shown.resize((w, h), Image.Resampling.LANCZOS)
@@ -595,8 +610,8 @@ def rasterize_pdf(data: bytes, settings: Settings, cancel=None) -> Encoded:
         dpi,
         dpi,
         pages=len(sizes),
-        details=f"{len(sizes)}쪽 · 페이지당 이미지 1개 · {dpi:g} DPI로 렌더링",
-        warnings=["텍스트·링크·양식과 편집 구조가 없는 sRGB 이미지 사본입니다."],
+        details=tr("{0}쪽 · 페이지당 이미지 1개 · {1:g} DPI로 렌더링", len(sizes), dpi),
+        warnings=[tr("텍스트·링크·양식과 편집 구조가 없는 sRGB 이미지 사본입니다.")],
     )
 
 
@@ -649,7 +664,7 @@ def merge_pdf(
 
     settings.validate()
     if not assets:
-        raise CompressionError("병합할 파일을 추가하세요.")
+        raise CompressionError(tr("병합할 파일을 추가하세요."))
     notes = []
     # First embed losslessly; the final image optimization is the only lossy pass.
     with Pdf.new() as merged:
@@ -673,17 +688,20 @@ def merge_pdf(
                         )
                     ):
                         raise CompressionError(
-                            "책갈피·양식·첨부 자료 등 문서 구조가 있는 PDF는 병합 시 정보가 사라질 수 있습니다. "
-                            "이 문서는 개별 압축을 사용하세요."
+                            tr(
+                                "책갈피·양식·첨부 자료 등 문서 구조가 있는 PDF는 병합 시 정보가 사라질 수 있습니다. 이 문서는 개별 압축을 사용하세요."
+                            )
                         )
                     merged.pages.extend(source.pages)
                 continue
             if asset.frames > 1 and asset.format != "TIFF":
                 raise CompressionError(
-                    "움직임이나 보조 이미지를 잃지 않도록 이 다중 프레임 파일의 PDF 병합을 중단했습니다."
+                    tr(
+                        "움직임이나 보조 이미지를 잃지 않도록 이 다중 프레임 파일의 PDF 병합을 중단했습니다."
+                    )
                 )
             if asset.frames > 1 and asset.edits.active:
-                raise CompressionError("편집은 단일 이미지에만 적용할 수 있습니다.")
+                raise CompressionError(tr("편집은 단일 이미지에만 적용할 수 있습니다."))
             frame_settings = (
                 replace(settings, print_width_mm=None) if asset.path in fixed_sizes else settings
             )

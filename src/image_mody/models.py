@@ -7,6 +7,7 @@ from threading import Event
 from typing import TYPE_CHECKING
 
 from .edits import ImageEdits, crop_layout, edited_size
+from .language import tr
 
 if TYPE_CHECKING:
     from .paper import Paper
@@ -23,7 +24,7 @@ class Cancelled(CompressionError):
 
 def check_cancel(cancel: Event | None) -> None:
     if cancel is not None and cancel.is_set():
-        raise Cancelled("작업이 취소되었습니다.")
+        raise Cancelled(tr("작업이 취소되었습니다."))
 
 
 @dataclass(frozen=True)
@@ -43,31 +44,33 @@ class Settings:
 
     def validate(self) -> None:
         if self.mode not in {"dpi", "size", "original"}:
-            raise CompressionError("올바른 크기 조절 모드를 선택하세요.")
+            raise CompressionError(tr("올바른 크기 조절 모드를 선택하세요."))
         if self.rasterize_pdf and self.mode != "dpi":
-            raise CompressionError("페이지 이미지 변환에서는 고정 DPI를 선택하세요.")
+            raise CompressionError(tr("페이지 이미지 변환에서는 고정 DPI를 선택하세요."))
         if self.output_format not in {"auto", "jpeg", "png", "webp", "avif", "tiff"}:
-            raise CompressionError("지원하지 않는 출력 형식입니다.")
+            raise CompressionError(tr("지원하지 않는 출력 형식입니다."))
         if self.content not in {"photo", "artwork"}:
-            raise CompressionError("올바른 이미지 유형을 선택하세요.")
+            raise CompressionError(tr("올바른 이미지 유형을 선택하세요."))
         dpi_values = (
             (self.reference_dpi, self.target_dpi) if self.mode == "dpi" else (self.reference_dpi,)
         )
         for value in dpi_values:
             if not math.isfinite(value) or not 1 <= value <= 9600:
-                raise CompressionError("DPI는 1–9600 사이의 값이어야 합니다.")
+                raise CompressionError(tr("DPI는 1–9600 사이의 값이어야 합니다."))
         if not (1 <= self.min_quality <= 100 and 1 <= self.quality <= 100):
-            raise CompressionError("인코더 품질은 1–100 사이의 값이어야 합니다.")
+            raise CompressionError(tr("인코더 품질은 1–100 사이의 값이어야 합니다."))
         if self.mode == "size" and self.max_bytes < 1024:
-            raise CompressionError("목표 용량은 1 KiB 이상이어야 합니다.")
+            raise CompressionError(tr("목표 용량은 1 KiB 이상이어야 합니다."))
         if self.print_width_mm is not None and (
             not math.isfinite(self.print_width_mm) or self.print_width_mm <= 0
         ):
-            raise CompressionError("인쇄 너비는 0보다 커야 합니다.")
+            raise CompressionError(tr("인쇄 너비는 0보다 커야 합니다."))
         if self.jpeg_engine not in {"jpegli", "pillow"}:
-            raise CompressionError("지원하지 않는 JPEG 인코더입니다.")
+            raise CompressionError(tr("지원하지 않는 JPEG 인코더입니다."))
         if self.content == "artwork" and self.output_format in {"jpeg", "avif"}:
-            raise CompressionError("도표 보존 설정에서는 PNG, TIFF, WebP 또는 자동을 선택하세요.")
+            raise CompressionError(
+                tr("도표 보존 설정에서는 PNG, TIFF, WebP 또는 자동을 선택하세요.")
+            )
 
 
 @dataclass(frozen=True)

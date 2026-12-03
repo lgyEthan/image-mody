@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import pikepdf as p
 
+from .language import tr
 from .models import CompressionError
 from .paper import PT_PER_MM, PageGeometry, Paper, box_values, inherited, num
 from .pdf import _check_signatures
@@ -18,12 +19,14 @@ def numbers(values):
 
 
 def unsupported(feature):
-    raise CompressionError(f"{feature}의 인쇄 좌표를 안전하게 변경할 수 없어 저장을 중단했습니다.")
+    raise CompressionError(
+        tr("{0}의 인쇄 좌표를 안전하게 변경할 수 없어 저장을 중단했습니다.", feature)
+    )
 
 
 def _coords(values, place):
     if len(values) % 2:
-        unsupported("PDF 주석")
+        unsupported(tr("PDF 주석"))
     return numbers(
         n for x, y in zip(values[::2], values[1::2], strict=True) for n in place.point(x, y)
     )
@@ -52,16 +55,16 @@ def _annotation(obj, place):
         "/FileAttachment",
     }
     if subtype not in supported or any(k in obj for k in ("/Measure", "/FixedPrint", "/Path")):
-        unsupported(f"PDF 주석 {subtype}")
+        unsupported(tr("PDF 주석 {0}", subtype))
     if int(obj.get("/F", 0)) & (8 | 16) or "/NoZoom" in obj:
-        unsupported("화면 배율 또는 회전에 고정된 주석")
+        unsupported(tr("화면 배율 또는 회전에 고정된 주석"))
     if (
         subtype in {"/FreeText", "/Widget", "/Stamp", "/Text", "/FileAttachment"}
         and "/AP" not in obj
     ):
-        unsupported("모양이 지정되지 않은 주석·양식")
+        unsupported(tr("모양이 지정되지 않은 주석·양식"))
     if "/Rect" not in obj:
-        unsupported("위치 정보가 없는 주석")
+        unsupported(tr("위치 정보가 없는 주석"))
     for key in ("/Rect", "/QuadPoints", "/Vertices", "/L", "/CL"):
         if key in obj:
             obj[key] = _coords(list(obj[key]), place)
@@ -94,7 +97,7 @@ def _dest(dest, placements):
     if not isinstance(dest, p.Array):
         return None  # Named destination or an action dictionary.
     if len(dest) < 2 or getattr(dest[0], "objgen", None) not in placements:
-        unsupported("문서 내부 목적지")
+        unsupported(tr("문서 내부 목적지"))
     place = placements[dest[0].objgen]
     kind = str(dest[1])
     if kind in ("/Fit", "/FitB"):
@@ -108,7 +111,7 @@ def _dest(dest, placements):
         "/FitR": "xyxy",
     }.get(kind)
     if args is None or len(dest) != 2 + len(args):
-        unsupported("PDF 목적지 " + kind)
+        unsupported(tr("PDF 목적지 ") + kind)
     result = p.Array(list(dest)[:2])
     for axis, val in zip(args, list(dest)[2:], strict=True):
         value = None
@@ -163,9 +166,9 @@ def _document_coordinates(pdf, revision, placements):
             or "/JS" in obj
             or "/XFA" in obj
         ):
-            unsupported("스크립트 또는 동적 PDF 콘텐츠")
+            unsupported(tr("스크립트 또는 동적 PDF 콘텐츠"))
         if "/ByteRange" in obj or obj.get("/Type") == p.Name.Sig:
-            unsupported("전자서명")
+            unsupported(tr("전자서명"))
         if obj.get("/Type") == p.Name.Pages:
             # The pages are visited independently, not through the parent chain.
             return
@@ -239,11 +242,11 @@ def _structure_boxes(pdf, revision, placements):
             if place is None and len(placements) == 1:
                 place = next(iter(placements.values()))
             if place is None:
-                unsupported("태그의 페이지 위치")
+                unsupported(tr("태그의 페이지 위치"))
             if attr.is_indirect:
                 prev = seen_attrs.get(attr.objgen)
                 if prev is not None and prev != place:
-                    unsupported("서로 다른 페이지가 공유하는 레이아웃 태그")
+                    unsupported(tr("서로 다른 페이지가 공유하는 레이아웃 태그"))
                 if prev is not None:
                     continue
                 seen_attrs[attr.objgen] = place
@@ -280,11 +283,11 @@ def _page_patterns(page, place, rev):
         return
     for _, form in resources.get("/XObject", p.Dictionary()).items():
         if form.get("/Subtype") == p.Name.Form and "/Resources" not in form:
-            unsupported("페이지의 패턴을 상속하는 Form")
+            unsupported(tr("페이지의 패턴을 상속하는 Form"))
     local = p.Dictionary(patterns)
     for name in used:
         if name not in patterns:
-            unsupported("참조가 없는 페이지 패턴")
+            unsupported(tr("참조가 없는 페이지 패턴"))
         old = patterns[name]
         if isinstance(old, p.Stream):
             new = rev.mark(rev.pdf.make_stream(old.read_raw_bytes(), p.Dictionary(old.stream_dict)))
@@ -304,16 +307,16 @@ def _field_size(annot, pdf, place, rev, fields):
     if inherited(owner, "/FT") not in (p.Name.Tx, p.Name.Ch):
         return
     if not owner.is_indirect:
-        unsupported("직접 객체로 저장된 텍스트 양식")
+        unsupported(tr("직접 객체로 저장된 텍스트 양식"))
     previous = fields.get(owner.objgen)
     if previous is not None:
         if previous != place.scale:
-            unsupported("배율이 다른 페이지가 공유하는 입력 양식")
+            unsupported(tr("배율이 다른 페이지가 공유하는 입력 양식"))
         return
     fields[owner.objgen] = place.scale
     da = inherited(owner, "/DA", pdf.Root.get("/AcroForm", {}).get("/DA"))
     if da is None:
-        unsupported("글꼴 정보가 없는 입력 양식")
+        unsupported(tr("글꼴 정보가 없는 입력 양식"))
     tokens = []
     changed = False
     for item in p.parse_content_stream(pdf.make_stream(bytes(da))):
@@ -324,7 +327,7 @@ def _field_size(annot, pdf, place, rev, fields):
             )
             changed = True
         elif str(item.operator) not in {"g", "rg", "k", "G", "RG", "K", "Tf"}:
-            unsupported("사용자 정의 텍스트 양식 모양")
+            unsupported(tr("사용자 정의 텍스트 양식 모양"))
         tokens.append(item)
     if changed:
         owner.DA = p.String(p.unparse_content_stream(tokens))
@@ -334,14 +337,14 @@ def _field_size(annot, pdf, place, rev, fields):
 def _page(page, geo, place, rev, annotations, fields):
     obj = page.obj
     if any(k in obj for k in ("/VP", "/B", "/SeparationInfo", "/PresSteps", "/PieceInfo")):
-        unsupported("측정·기사·별색 분판 또는 응용 프로그램 전용 페이지")
+        unsupported(tr("측정·기사·별색 분판 또는 응용 프로그램 전용 페이지"))
     depth = 0
     for instruction in p.parse_content_stream(page, operators="q Q"):
         depth += 1 if str(instruction.operator) == "q" else -1
         if depth < 0:
-            unsupported("불완전한 PDF 그래픽 상태")
+            unsupported(tr("불완전한 PDF 그래픽 상태"))
     if depth:
-        unsupported("불완전한 PDF 그래픽 상태")
+        unsupported(tr("불완전한 PDF 그래픽 상태"))
     _page_patterns(page, place, rev)
     if "/UserUnit" in obj:
         del obj["/UserUnit"]
@@ -376,7 +379,7 @@ def _page(page, geo, place, rev, annotations, fields):
         else ([contents] if contents is not None else [])
     )
     if not all(isinstance(v, p.Stream) and v.is_indirect for v in streams):
-        unsupported("PDF 콘텐츠 스트림")
+        unsupported(tr("PDF 콘텐츠 스트림"))
     obj.Contents = p.Array([rev.stream(prefix.encode()), *streams, rev.stream(b"\nQ\n")])
     obj.MediaBox, obj.CropBox = numbers(media), numbers(sheet)
     for key in ("/BleedBox", "/TrimBox", "/ArtBox"):
@@ -392,14 +395,14 @@ def _page(page, geo, place, rev, annotations, fields):
                     media[0] <= box[0] < box[2] <= media[2]
                     and media[1] <= box[1] < box[3] <= media[3]
                 ):
-                    unsupported("새 용지 경계를 벗어나는 도련·재단 상자")
+                    unsupported(tr("새 용지 경계를 벗어나는 도련·재단 상자"))
             obj[key] = numbers(box)
     rev.mark(obj)
     annots = obj.get("/Annots", [])
     for annot in annots:
         if annot.is_indirect:
             if annot.objgen in annotations:
-                unsupported("여러 페이지에서 공유하는 주석")
+                unsupported(tr("여러 페이지에서 공유하는 주석"))
             annotations.add(annot.objgen)
         if annot.get("/Subtype") == p.Name.Widget:
             _field_size(annot, rev.pdf, place, rev, fields)
@@ -427,7 +430,7 @@ def _page(page, geo, place, rev, annotations, fields):
                     )
                 )
             ):
-                unsupported("원본 표시 영역 밖에 숨겨진 주석")
+                unsupported(tr("원본 표시 영역 밖에 숨겨진 주석"))
         _annotation(annot, place)
         rev.mark(
             annot if annot.is_indirect else annots if getattr(annots, "is_indirect", False) else obj
@@ -463,10 +466,10 @@ def layout_pdf(source: bytes, paper: Paper, colors=None) -> bytes:
             io.BytesIO(source), attempt_recovery=False, inherit_page_attributes=False
         ) as pdf:
             if pdf.is_encrypted:
-                unsupported("암호화 PDF")
+                unsupported(tr("암호화 PDF"))
             _check_signatures(pdf)
             if pdf.Root.get("/Perms") is not None or pdf.Root.get("/Threads") is not None:
-                unsupported("문서 권한·기사 스레드")
+                unsupported(tr("문서 권한·기사 스레드"))
             locations = {key: _xref_location(entry) for key, entry in pdf.get_xref_table().items()}
             thumbnails = [i for i, page in enumerate(pdf.pages) if "/Thumb" in page.obj]
             rev = Revision(pdf, source)
@@ -479,7 +482,7 @@ def layout_pdf(source: bytes, paper: Paper, colors=None) -> bytes:
                 placements[page.obj.objgen] = place
                 _page(page, geo, place, rev, annotations, fields)
             if not placements:
-                raise CompressionError("페이지가 없는 PDF입니다.")
+                raise CompressionError(tr("페이지가 없는 PDF입니다."))
             _document_coordinates(pdf, rev, placements)
             _structure_boxes(pdf, rev, placements)
             if colors is not None:
@@ -487,33 +490,33 @@ def layout_pdf(source: bytes, paper: Paper, colors=None) -> bytes:
 
                 convert_pdf_colors(pdf, rev, colors)
             if pdf.get_warnings():
-                unsupported("복구가 필요한 PDF")
+                unsupported(tr("복구가 필요한 PDF"))
             result = rev.finish()
             if thumbnails:
                 _refresh_thumbnails(pdf, thumbnails, rev, result)
                 result = rev.finish()
             if not result.startswith(source):
-                unsupported("원본 PDF 바이트")
+                unsupported(tr("원본 PDF 바이트"))
         with p.Pdf.open(
             io.BytesIO(result), attempt_recovery=False, inherit_page_attributes=False
         ) as saved:
             if len(saved.pages) != len(placements) or saved.get_warnings():
-                unsupported("저장한 PDF의 페이지 트리")
+                unsupported(tr("저장한 PDF의 페이지 트리"))
             active = saved.get_xref_table()
             for key, location in locations.items():
                 if key not in rev.changed and (
                     key not in active or _xref_location(active[key]) != location
                 ):
-                    unsupported("보존 대상 PDF 객체의 교차 참조")
+                    unsupported(tr("보존 대상 PDF 객체의 교차 참조"))
             for page in saved.pages:
                 w, h = PageGeometry.read(page.obj).points
                 if (
                     abs(w / PT_PER_MM - paper.width_mm) > 0.00001
                     or abs(h / PT_PER_MM - paper.height_mm) > 0.00001
                 ):
-                    unsupported("저장한 PDF의 페이지 치수")
+                    unsupported(tr("저장한 PDF의 페이지 치수"))
         return result
     except (p.PdfError, p.PasswordError) as exc:
         raise CompressionError(
-            "PDF를 복구 없이 열 수 없습니다. 암호·파일 상태를 확인하세요."
+            tr("PDF를 복구 없이 열 수 없습니다. 암호·파일 상태를 확인하세요.")
         ) from exc

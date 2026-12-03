@@ -9,6 +9,7 @@ from itertools import groupby
 
 import pikepdf as p
 
+from .language import tr
 from .models import CompressionError
 
 
@@ -19,18 +20,18 @@ class Revision:
         self.changed = {}
         match = re.search(rb"startxref\s+([0-9]+)\s+%%EOF\s*\Z", source[-4096:])
         if not match:
-            raise CompressionError("PDF의 마지막 교차 참조 위치를 확인할 수 없습니다.")
+            raise CompressionError(tr("PDF의 마지막 교차 참조 위치를 확인할 수 없습니다."))
         self.previous = int(match[1])
         self.previous_stream = source[self.previous : self.previous + 4] != b"xref"
         if self.previous >= len(source) or (
             self.previous_stream
             and not re.match(rb"\d+\s+\d+\s+obj\b", source[self.previous : self.previous + 50])
         ):
-            raise CompressionError("PDF 교차 참조가 손상되어 변경을 저장할 수 없습니다.")
+            raise CompressionError(tr("PDF 교차 참조가 손상되어 변경을 저장할 수 없습니다."))
 
     def mark(self, obj):
         if not obj.is_indirect:
-            raise CompressionError("독립 PDF 객체를 찾을 수 없습니다.")
+            raise CompressionError(tr("독립 PDF 객체를 찾을 수 없습니다."))
         self.changed[obj.objgen] = obj
         return obj
 
@@ -106,7 +107,9 @@ class Revision:
                 for _, number in group:
                     addr, gen = offsets[number]
                     if addr >= 10**10:
-                        raise CompressionError("기존 PDF 교차 참조 형식의 크기 한도를 초과합니다.")
+                        raise CompressionError(
+                            tr("기존 PDF 교차 참조 형식의 크기 한도를 초과합니다.")
+                        )
                     out.write(f"{addr:010} {gen:05} n \n".encode())
             out.write(b"trailer\n" + trailer.unparse() + b"\n")
         out.write(f"startxref\n{xref}\n%%EOF\n".encode())

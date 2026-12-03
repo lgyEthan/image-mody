@@ -10,6 +10,7 @@ from pathlib import Path
 import pikepdf as p
 from PIL import ImageCms
 
+from .language import tr
 from .models import CompressionError
 from .paper import inherited
 
@@ -35,7 +36,7 @@ def read_profile(data):
         mode = {"RGB": "RGB", "CMYK": "CMYK", "GRAY": "L"}[profile.profile.xcolor_space.strip()]
         return profile, mode
     except (KeyError, ValueError, OSError, ImageCms.PyCMSError) as exc:
-        raise CompressionError("유효한 RGB·CMYK·회색조 ICC 프로파일을 선택하세요.") from exc
+        raise CompressionError(tr("유효한 RGB·CMYK·회색조 ICC 프로파일을 선택하세요.")) from exc
 
 
 class ColorTransform:
@@ -47,12 +48,12 @@ class ColorTransform:
             profile = choice.output_profile or DEFAULT_CMYK
             self.data = profile.read_bytes() if isinstance(profile, Path) else profile
         else:
-            raise CompressionError("출력 색상 모드를 확인하세요.")
+            raise CompressionError(tr("출력 색상 모드를 확인하세요."))
         if choice.intent not in range(4):
-            raise CompressionError("렌더링 인텐트를 확인하세요.")
+            raise CompressionError(tr("렌더링 인텐트를 확인하세요."))
         self.profile, self.mode = read_profile(self.data)
         if self.mode != ("RGB" if choice.target == "srgb" else "CMYK"):
-            raise CompressionError("출력 ICC의 채널이 선택한 색상 모드와 다릅니다.")
+            raise CompressionError(tr("출력 ICC의 채널이 선택한 색상 모드와 다릅니다."))
         profile = choice.input_profile
         self.fallback = profile.read_bytes() if isinstance(profile, Path) else profile
         self.cache = {}
@@ -66,16 +67,20 @@ class ColorTransform:
         if not data and self.choice.assume_srgb and mode in {"RGB", "L"}:
             return SRGB, "RGB"
         if not data:
-            raise CompressionError(f"{mode} 원본에 ICC가 없습니다. 입력 프로파일을 지정하세요.")
+            raise CompressionError(
+                tr("{0} 원본에 ICC가 없습니다. 입력 프로파일을 지정하세요.", mode)
+            )
         if read_profile(data)[1] != mode:
-            raise CompressionError("원본 ICC의 채널이 실제 색상 데이터와 다릅니다.")
+            raise CompressionError(tr("원본 ICC의 채널이 실제 색상 데이터와 다릅니다."))
         return data, mode
 
     def pixels(self, image, embedded=None):
         alpha = "A" in image.getbands()
         mode = {"RGBA": "RGB", "LA": "L"}.get(image.mode, image.mode)
         if mode not in CHANNELS:
-            raise CompressionError("이 비트 심도 또는 채널 구성의 ICC 변환은 지원하지 않습니다.")
+            raise CompressionError(
+                tr("이 비트 심도 또는 채널 구성의 ICC 변환은 지원하지 않습니다.")
+            )
         data, input_mode = self.source(mode, embedded)
         key = (data, input_mode)
         if key not in self.cache:
@@ -89,7 +94,9 @@ class ColorTransform:
                     flags=ImageCms.Flags.BLACKPOINTCOMPENSATION if self.choice.black_point else 0,
                 )
             except (ValueError, ImageCms.PyCMSError) as exc:
-                raise CompressionError("선택한 ICC 프로파일로 변환을 구성할 수 없습니다.") from exc
+                raise CompressionError(
+                    tr("선택한 ICC 프로파일로 변환을 구성할 수 없습니다.")
+                ) from exc
         with image.convert(input_mode) as samples:
             result = ImageCms.applyTransform(samples, self.cache[key])
         if alpha and self.mode == "RGB":
@@ -104,13 +111,15 @@ class ColorTransform:
             return self.swatches[key]
         n = CHANNELS[mode]
         if len(values) != n or any(not 0 <= v <= 1 for v in values):
-            raise CompressionError("범위를 벗어난 PDF 색상 값입니다.")
+            raise CompressionError(tr("범위를 벗어난 PDF 색상 값입니다."))
         from .icc_vectors import VectorTransform, library
 
         lib = library()
         if lib is None:
             raise CompressionError(
-                "PDF 벡터 변환용 Little CMS를 찾을 수 없습니다. 배포용 앱을 사용하거나 빌드 가이드에 따라 구성하세요."
+                tr(
+                    "PDF 벡터 변환용 Little CMS를 찾을 수 없습니다. 배포용 앱을 사용하거나 빌드 가이드에 따라 구성하세요."
+                )
             )
         data, source_mode = self.source(mode, embedded)
         if data not in self.vector_transforms:
@@ -131,7 +140,10 @@ class ColorTransform:
 
 def color_limit(feature):
     raise CompressionError(
-        f"{feature}을(를) 포함한 PDF의 ICC 변환을 지원하지 않습니다. 색상을 ‘원본 유지’로 두면 인쇄 크기를 변경할 수 있습니다."
+        tr(
+            "{0}을(를) 포함한 PDF의 ICC 변환을 지원하지 않습니다. 색상을 ‘원본 유지’로 두면 인쇄 크기를 변경할 수 있습니다.",
+            feature,
+        )
     )
 
 
@@ -146,7 +158,7 @@ def convert_pdf_colors(pdf, rev, choice):
     space = p.Array([p.Name.ICCBased, output])
     # Certification and print-condition declarations must never describe different inks.
     if pdf.Root.get("/OutputIntents") or pdf.Root.get("/AcroForm"):
-        color_limit("출력 인텐트·양식")
+        color_limit(tr("출력 인텐트·양식"))
     seen_images = {}
     seen_forms = {}
 
@@ -155,7 +167,7 @@ def convert_pdf_colors(pdf, rev, choice):
             profile = value[1].read_bytes()
             mode = read_profile(profile)[1]
             if CHANNELS[mode] != int(value[1].N) or "/Range" in value[1]:
-                color_limit("사용자 범위 ICC")
+                color_limit(tr("사용자 범위 ICC"))
             return mode, profile
         mode = DEVICE.get(str(value))
         if mode:
@@ -165,14 +177,14 @@ def convert_pdf_colors(pdf, rev, choice):
             if default is None:
                 return mode, None
             if not isinstance(default, p.Array) or default[0] != p.Name.ICCBased:
-                color_limit("기본 보정 색 공간")
+                color_limit(tr("기본 보정 색 공간"))
             return resolve(default, resources)
         named = (
             resources.get("/ColorSpace", {}).get(str(value)) if isinstance(value, p.Name) else None
         )
         if isinstance(named, p.Array) and named[0] == p.Name.ICCBased:
             return resolve(named, resources)
-        color_limit("별색·패턴·보정 색 공간")
+        color_limit(tr("별색·패턴·보정 색 공간"))
 
     def image(obj, resources):
         if obj.get("/ImageMask", False):
@@ -180,20 +192,20 @@ def convert_pdf_colors(pdf, rev, choice):
         if int(obj.BitsPerComponent) != 8 or any(
             k in obj for k in ("/Alternates", "/OPI", "/Mask", "/Matte", "/SMaskInData")
         ):
-            color_limit("고비트 이미지·특수 마스크")
+            color_limit(tr("고비트 이미지·특수 마스크"))
         previous = seen_images.get(obj.objgen)
         original = previous[0] if previous else obj.ColorSpace
         source = resolve(original, resources)
         if previous:
             if previous[1] != source:
-                color_limit("색상 문맥이 다른 공유 이미지")
+                color_limit(tr("색상 문맥이 다른 공유 이미지"))
             return
         seen_images[obj.objgen] = original, source
         if "/SMask" in obj and "/Matte" in obj.SMask:
-            color_limit("매트가 적용된 투명 이미지")
+            color_limit(tr("매트가 적용된 투명 이미지"))
         with p.PdfImage(obj).as_pil_image(apply_mask=False) as original:
             if original.mode != source[0]:
-                color_limit("별도 디코드가 필요한 이미지")
+                color_limit(tr("별도 디코드가 필요한 이미지"))
             with cms.pixels(original, source[1]) as converted:
                 obj.write(zlib.compress(converted.tobytes(), 1), filter=p.Name.FlateDecode)
                 obj.ColorSpace = space
@@ -208,19 +220,19 @@ def convert_pdf_colors(pdf, rev, choice):
         resources = p.Dictionary(obj.get("/Resources", inherited_resources))
         is_page = obj.get("/Type") == p.Name.Page
         if any(k in resources for k in ("/Pattern", "/Shading")) or "/Group" in obj:
-            color_limit("그라데이션·패턴·투명도 그룹")
+            color_limit(tr("그라데이션·패턴·투명도 그룹"))
         for font in resources.get("/Font", {}).values():
             if font.get("/Subtype") == p.Name.Type3:
-                color_limit("색상을 가진 Type 3 글꼴")
+                color_limit(tr("색상을 가진 Type 3 글꼴"))
         for gs in resources.get("/ExtGState", {}).values():
             if any(
                 k not in {"/Type", "/CA", "/ca", "/LW", "/LC", "/LJ", "/ML", "/D", "/Font"}
                 for k in gs.keys()
             ):
-                color_limit("오버프린트·혼합·전사 함수")
+                color_limit(tr("오버프린트·혼합·전사 함수"))
         for ann in obj.get("/Annots", []):
             if ann.get("/Subtype") != p.Name.Link or any(k in ann for k in ("/AP", "/C", "/IC")):
-                color_limit("색상 또는 모양이 지정된 주석")
+                color_limit(tr("색상 또는 모양이 지정된 주석"))
         spaces = p.Dictionary(resources.get("/ColorSpace", p.Dictionary()))
         destination_name = p.Name.ImageModyPrintICC
         index = 1
@@ -239,14 +251,14 @@ def convert_pdf_colors(pdf, rev, choice):
         # this also allows tagged RGB image-only PDFs without a separate gray profile.
         for item in p.parse_content_stream(stream):
             if isinstance(item, p.ContentStreamInlineImage):
-                color_limit("인라인 이미지")
+                color_limit(tr("인라인 이미지"))
             operands, operator = item
             op = str(operator)
             if op == "q":
                 states.append((current.copy(), initialized.copy()))
             elif op == "Q":
                 if not states:
-                    color_limit("불완전한 그래픽 상태")
+                    color_limit(tr("불완전한 그래픽 상태"))
                 current, initialized = states.pop()
             if op == "Do":
                 xobj = resources.XObject[str(operands[0])]
@@ -258,7 +270,7 @@ def convert_pdf_colors(pdf, rev, choice):
                     image(xobj, resources)
                 elif xobj.get("/Subtype") == p.Name.Form:
                     if xobj.objgen in ancestors or len(ancestors) > 64:
-                        color_limit("순환하거나 너무 깊은 Form")
+                        color_limit(tr("순환하거나 너무 깊은 Form"))
                     # Forms inherit the caller's paint. A shared Form can only be
                     # rewritten once if its original colors have the same meaning.
                     signature = (
@@ -268,7 +280,7 @@ def convert_pdf_colors(pdf, rev, choice):
                     )
                     if xobj.objgen in seen_forms:
                         if seen_forms[xobj.objgen] != signature:
-                            color_limit("다른 색상 상태에서 재사용한 Form")
+                            color_limit(tr("다른 색상 상태에서 재사용한 Form"))
                     else:
                         seen_forms[xobj.objgen] = signature
                         content(
@@ -300,7 +312,7 @@ def convert_pdf_colors(pdf, rev, choice):
                 initialized[stroke] = True
                 continue
             if op in {"sh", "BI", "ri"}:
-                color_limit("그라데이션·개별 렌더링 인텐트")
+                color_limit(tr("그라데이션·개별 렌더링 인텐트"))
             if op in {"B", "B*", "b", "b*", "f", "f*", "F", "S", "s", "Tj", "TJ", "'", '"'}:
                 uses_fill = op not in {"S", "s"}
                 uses_stroke = op in {"B", "B*", "b", "b*", "S", "s", "Tj", "TJ", "'", '"'}
@@ -311,7 +323,7 @@ def convert_pdf_colors(pdf, rev, choice):
                         initialized[stroke] = True
             result.append(item)
         if states:
-            color_limit("불완전한 그래픽 상태")
+            color_limit(tr("불완전한 그래픽 상태"))
         data = p.unparse_content_stream(result)
         if is_page:
             obj.Contents = rev.stream(data)

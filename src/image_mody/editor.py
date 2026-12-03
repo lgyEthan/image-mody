@@ -31,6 +31,7 @@ from .edits import (
     rotation_layout,
     source_point,
 )
+from .language import tr
 from .workers import Previewer
 
 
@@ -55,7 +56,7 @@ class EditorDialog(QDialog):
             | Qt.WindowType.WindowCloseButtonHint
             | Qt.WindowType.WindowMinMaxButtonsHint
         )
-        self.setWindowTitle(f"이미지 편집 — {asset.path.name}")
+        self.setWindowTitle(tr("이미지 편집 — {0}", asset.path.name))
         self.resize(1020, 780)
         self.setMinimumSize(800, 660)
         self.asset = asset
@@ -94,10 +95,10 @@ class EditorDialog(QDialog):
         self.tools = [None] * 4
         self.tool_group = QButtonGroup(self)
         for index, text in (
-            (CROP, "자르기"),
-            (MOSAIC, "모자이크"),
-            (SIZE, "크기"),
-            (ROTATE, "기울기"),
+            (CROP, tr("자르기")),
+            (MOSAIC, tr("모자이크")),
+            (SIZE, tr("크기")),
+            (ROTATE, tr("기울기")),
         ):
             button = QPushButton(text)
             button.setCheckable(True)
@@ -121,23 +122,23 @@ class EditorDialog(QDialog):
         layout = QVBoxLayout(mosaic)
         layout.setContentsMargins(0, 0, 0, 0)
         self.mosaic_hint = caption(
-            "가릴 부분을 드래그하세요. 강도는 마지막으로 추가한 영역에 적용됩니다."
+            tr("가릴 부분을 드래그하세요. 강도는 마지막으로 추가한 영역에 적용됩니다.")
         )
         layout.addWidget(self.mosaic_hint)
         row = QHBoxLayout()
-        row.addWidget(QLabel("모자이크 강도"))
+        row.addWidget(QLabel(tr("모자이크 강도")))
         self.strength = SettingSlider(Qt.Orientation.Horizontal)
         self.strength.setRange(5, 100)
         self.strength.setValue(35)
-        self.strength.setAccessibleName("모자이크 강도")
+        self.strength.setAccessibleName(tr("모자이크 강도"))
         self.strength.valueChanged.connect(self._strength)
         row.addWidget(self.strength, 1)
-        self.clear_mosaics = QPushButton("모자이크 지우기")
+        self.clear_mosaics = QPushButton(tr("모자이크 지우기"))
         self.clear_mosaics.clicked.connect(lambda: self._change(replace(self.edits, mosaics=())))
         row.addWidget(self.clear_mosaics)
         layout.addLayout(row)
         layout.addWidget(
-            caption("모자이크가 있는 사진은 원본 미리보기·촬영·위치 정보도 함께 삭제합니다.")
+            caption(tr("모자이크가 있는 사진은 원본 미리보기·촬영·위치 정보도 함께 삭제합니다."))
         )
         self.panels.addWidget(mosaic)
 
@@ -146,16 +147,16 @@ class EditorDialog(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
         self.width, self.height = SettingSpinBox(), SettingSpinBox()
-        for name, widget in (("가로", self.width), ("세로", self.height)):
+        for name, widget in ((tr("가로"), self.width), (tr("세로"), self.height)):
             widget.setRange(1, 20000)
             widget.setSuffix(" px")
-            widget.setAccessibleName(f"{name} 픽셀 크기")
+            widget.setAccessibleName(tr("{0} 픽셀 크기", name))
             row.addWidget(QLabel(name))
             row.addWidget(widget)
-        self.lock_ratio = QCheckBox("비율 유지")
+        self.lock_ratio = QCheckBox(tr("비율 유지"))
         self.lock_ratio.setChecked(True)
         row.addWidget(self.lock_ratio)
-        self.original_size = QPushButton("원래 크기")
+        self.original_size = QPushButton(tr("원래 크기"))
         self.original_size.clicked.connect(
             lambda: self._change(replace(self.edits, width=None, height=None))
         )
@@ -164,7 +165,9 @@ class EditorDialog(QDialog):
         layout.addLayout(row)
         layout.addWidget(
             caption(
-                "파일 압축에서는 지정한 픽셀 크기로 저장합니다. 최대 용량에 맞출 때는 더 작아질 수 있습니다.\nPDF로 합칠 때는 PDF의 해상도 설정이 적용됩니다."
+                tr(
+                    "파일 압축에서는 지정한 픽셀 크기로 저장합니다. 최대 용량에 맞출 때는 더 작아질 수 있습니다.\nPDF로 합칠 때는 PDF의 해상도 설정이 적용됩니다."
+                )
             )
         )
         self.width.valueChanged.connect(lambda value: self._resize("width", value))
@@ -177,37 +180,39 @@ class EditorDialog(QDialog):
         row = QHBoxLayout()
         self.left = QPushButton("↶ 90°")
         self.right = QPushButton("↷ 90°")
-        self.left.setAccessibleName("왼쪽으로 90도 회전")
-        self.right.setAccessibleName("오른쪽으로 90도 회전")
+        self.left.setAccessibleName(tr("왼쪽으로 90도 회전"))
+        self.right.setAccessibleName(tr("오른쪽으로 90도 회전"))
         self.left.clicked.connect(lambda: self._rotate(1))
         self.right.clicked.connect(lambda: self._rotate(-1))
         row.addWidget(self.left)
         row.addWidget(self.right)
         self.angle_slider = SettingSlider(Qt.Orientation.Horizontal)
         self.angle_slider.setRange(-450, 450)
-        self.angle_slider.setAccessibleName("기울기")
+        self.angle_slider.setAccessibleName(tr("기울기"))
         row.addWidget(self.angle_slider, 1)
         self.angle = SettingDoubleSpinBox()
         self.angle.setRange(-45, 45)
         self.angle.setDecimals(1)
         self.angle.setSingleStep(0.1)
         self.angle.setSuffix("°")
-        self.angle.setAccessibleName("기울기 각도")
+        self.angle.setAccessibleName(tr("기울기 각도"))
         self.angle.valueChanged.connect(self._angle)
         self.angle_slider.valueChanged.connect(lambda value: self._angle(value / 10))
         row.addWidget(self.angle)
-        level = QPushButton("수평으로")
+        level = QPushButton(tr("수평으로"))
         level.clicked.connect(lambda: self._geometry(replace(self.edits, angle=0.0)))
         row.addWidget(level)
         layout.addLayout(row)
-        self.crop = QCheckBox("빈 여백 자동 자르기")
+        self.crop = QCheckBox(tr("빈 여백 자동 자르기"))
         self.crop.setChecked(True)
         self.crop.setEnabled(self.asset.color_mode != "CMYK")
         self.crop.toggled.connect(lambda checked: self._geometry(replace(self.edits, crop=checked)))
         layout.addWidget(self.crop)
         layout.addWidget(
             caption(
-                "사진의 테두리를 잘라 빈 모서리를 없앱니다. 끄면 투명한 여백을 포함해 저장합니다."
+                tr(
+                    "사진의 테두리를 잘라 빈 모서리를 없앱니다. 끄면 투명한 여백을 포함해 저장합니다."
+                )
             )
         )
         self.panels.addWidget(rotation)
@@ -219,8 +224,8 @@ class EditorDialog(QDialog):
         self.ratio_group = QButtonGroup(self)
         self.ratios = {}
         for label, ratio in (
-            ("자유", None),
-            ("원본", (self.asset.width, self.asset.height)),
+            (tr("자유"), None),
+            (tr("원본"), (self.asset.width, self.asset.height)),
             ("1:1", (1, 1)),
             ("4:5", (4, 5)),
             ("3:2", (3, 2)),
@@ -229,7 +234,7 @@ class EditorDialog(QDialog):
             button = QPushButton(label)
             button.setCheckable(True)
             button.setMinimumWidth(64)
-            button.setAccessibleName(f"자르기 비율 {label}")
+            button.setAccessibleName(tr("자르기 비율 {0}", label))
             self.ratio_group.addButton(button)
             button.toggled.connect(
                 lambda checked, r=ratio: self._set_crop_ratio(r) if checked else None
@@ -237,14 +242,14 @@ class EditorDialog(QDialog):
             self.ratios[label] = (button, ratio)
             row.addWidget(button)
         row.addStretch()
-        self.clear_crop = QPushButton("자르기 해제")
+        self.clear_crop = QPushButton(tr("자르기 해제"))
         self.clear_crop.clicked.connect(
             lambda: self._geometry(replace(self.edits, crop_box=None, crop_ratio=None))
         )
         row.addWidget(self.clear_crop)
         layout.addLayout(row)
         self.crop_hint = caption(
-            "드래그로 영역 선택 · 안쪽을 끌어 이동 · 테두리와 모서리로 크기 조절"
+            tr("드래그로 영역 선택 · 안쪽을 끌어 이동 · 테두리와 모서리로 크기 조절")
         )
         self.crop_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.crop_hint)
@@ -258,21 +263,24 @@ class EditorDialog(QDialog):
         line.setFixedHeight(1)
         root.addWidget(line)
         footer = QHBoxLayout()
-        self.undo_button, self.redo_button = QPushButton("실행 취소"), QPushButton("다시 실행")
+        self.undo_button, self.redo_button = (
+            QPushButton(tr("실행 취소")),
+            QPushButton(tr("다시 실행")),
+        )
         self.undo_button.clicked.connect(self.undo)
         self.redo_button.clicked.connect(self.redo)
         footer.addWidget(self.undo_button)
         footer.addWidget(self.redo_button)
-        reset = QPushButton("초기화")
+        reset = QPushButton(tr("초기화"))
         reset.clicked.connect(lambda: self._change(ImageEdits()))
         footer.addWidget(reset)
         footer.addStretch()
-        source_note = caption("원본 파일은 그대로 유지됩니다")
+        source_note = caption(tr("원본 파일은 그대로 유지됩니다"))
         source_note.setWordWrap(False)
         footer.addWidget(source_note)
-        cancel = QPushButton("취소")
+        cancel = QPushButton(tr("취소"))
         cancel.clicked.connect(self.reject)
-        self.apply_button = QPushButton("적용")
+        self.apply_button = QPushButton(tr("적용"))
         self.apply_button.setObjectName("primary")
         self.apply_button.setDefault(True)
         self.apply_button.setEnabled(False)
@@ -296,9 +304,11 @@ class EditorDialog(QDialog):
             Qt.CursorShape.CrossCursor if index in {MOSAIC, CROP} else Qt.CursorShape.ArrowCursor
         )
         self.canvas.setToolTip(
-            "드래그로 자르기 영역 지정 · 안쪽은 이동 · 테두리와 모서리는 크기 조절 · 방향키로 미세 이동"
+            tr(
+                "드래그로 자르기 영역 지정 · 안쪽은 이동 · 테두리와 모서리는 크기 조절 · 방향키로 미세 이동"
+            )
             if index == CROP
-            else "모자이크할 부분을 드래그하세요. 여러 영역을 추가할 수 있습니다."
+            else tr("모자이크할 부분을 드래그하세요. 여러 영역을 추가할 수 있습니다.")
             if index == MOSAIC
             else ""
         )
@@ -359,7 +369,7 @@ class EditorDialog(QDialog):
             width, height = edited_size((self.asset.width, self.asset.height), self.edits)
             self.dimensions.setText(
                 f"{width:,} × {height:,} px"
-                + (f" · 모자이크 {len(self.edits.mosaics)}개" if self.edits.mosaics else "")
+                + (tr(" · 모자이크 {0}개", len(self.edits.mosaics)) if self.edits.mosaics else "")
             )
         finally:
             self.updating = False

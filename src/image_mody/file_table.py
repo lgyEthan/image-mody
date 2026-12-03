@@ -13,6 +13,8 @@ from PySide6.QtCore import QModelIndex, QPoint, QRect, QSize
 from PySide6.QtGui import QAccessible, QAccessibleActionInterface, QAccessibleEvent
 from PySide6.QtWidgets import QAccessibleWidget, QTableWidget, QWidget
 
+from .language import tr
+
 
 class RowAnchor(QWidget):
     def __init__(self, table, row):
@@ -110,7 +112,7 @@ class AccessibleFileList(QAccessibleWidget):
         return self.child(index.row()) if index.isValid() else None
 
     def text(self, kind):
-        return "파일 목록" if kind == QAccessible.Text.Name else super().text(kind)
+        return tr("파일 목록") if kind == QAccessible.Text.Name else super().text(kind)
 
 
 def accessibility_factory(name, obj):

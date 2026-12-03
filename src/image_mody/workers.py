@@ -8,6 +8,7 @@ from PySide6.QtCore import QThread, Signal
 
 from .compute import run_job
 from .imaging import discover, probe
+from .language import tr
 from .models import Cancelled, Settings, check_cancel
 
 
@@ -83,9 +84,9 @@ class ProcessWorker(QThread):
                     break
             process.join()
             if process.exitcode and not self.cancel.is_set():
-                self.error(f"처리 프로세스가 종료되었습니다 (코드 {process.exitcode}).")
+                self.error(tr("처리 프로세스가 종료되었습니다 (코드 {0}).", process.exitcode))
             elif not received_done and not self.cancel.is_set():
-                self.error("작업 완료 신호를 받기 전에 처리 프로세스가 종료되었습니다.")
+                self.error(tr("작업 완료 신호를 받기 전에 처리 프로세스가 종료되었습니다."))
         except Exception as exc:
             self.error(str(exc))
         finally:
@@ -234,7 +235,7 @@ class Exporter(ProcessWorker):
     def finish_job(self):
         cancelled = self.was_cancelled or (not self.received_completion and self.cancel.is_set())
         if not self.received_completion and not self.errors and not cancelled:
-            self.error("저장 결과를 받기 전에 처리 프로세스가 종료되었습니다.")
+            self.error(tr("저장 결과를 받기 전에 처리 프로세스가 종료되었습니다."))
         self.completed.emit(self.results, self.errors, cancelled)
 
 

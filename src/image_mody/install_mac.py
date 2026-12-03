@@ -10,6 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from .language import tr
+
 
 def user_applications() -> Path:
     return Path.home() / "Applications"
@@ -23,7 +25,7 @@ def _version(bundle):
     with (bundle / "Contents/Info.plist").open("rb") as file:
         metadata = plistlib.load(file)
     if metadata.get("CFBundleIdentifier") != "com.lgyethan.imagemody":
-        raise ValueError("설치 폴더에 같은 이름의 다른 앱이 있습니다.")
+        raise ValueError(tr("설치 폴더에 같은 이름의 다른 앱이 있습니다."))
     return tuple(map(int, metadata["CFBundleShortVersionString"].split(".")))
 
 
@@ -48,12 +50,12 @@ def _swap(bundle, destination):
 def install_for_user(source: Path) -> Path:
     folder = user_applications()
     if not folder.resolve().is_relative_to(Path.home().resolve()):
-        raise ValueError("개인 응용 프로그램 폴더가 홈 폴더 밖을 가리킵니다.")
+        raise ValueError(tr("개인 응용 프로그램 폴더가 홈 폴더 밖을 가리킵니다."))
     destination = folder / "Image Mody.app"
     if source.resolve() == destination.resolve():
         return destination
     if destination.is_symlink():
-        raise ValueError("기존 앱이 바로가기입니다. Finder에서 위치를 확인하세요.")
+        raise ValueError(tr("기존 앱이 바로가기입니다. Finder에서 위치를 확인하세요."))
     if destination.exists():
         if _version(destination) >= _version(source):
             _assess(destination)
@@ -62,7 +64,7 @@ def install_for_user(source: Path) -> Path:
             ["/bin/ps", "-ax", "-o", "comm="], check=True, capture_output=True, text=True
         )
         if str(destination / "Contents/MacOS/Image Mody") in process.stdout.splitlines():
-            raise ValueError("현재 계정에 설치된 Image Mody를 닫은 뒤 설치하세요.")
+            raise ValueError(tr("현재 계정에 설치된 Image Mody를 닫은 뒤 설치하세요."))
     _assess(source)
     folder.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".image-mody-install-", dir=folder) as staging:

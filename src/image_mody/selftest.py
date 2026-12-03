@@ -171,6 +171,14 @@ def run(report_path: Path | None = None) -> int:
                 raise RuntimeError("Export produced an unexpected sidecar file")
             record("GUI_export_process")
             wait_for(lambda: window.previewer is None and window.sampler is None)
+            before = window.selected_asset()
+            window._rebuild_language("en")
+            if window.navigation[0].text() != "Compress Files" or window.selected_asset() != before:
+                raise RuntimeError("Switching to English did not preserve the active file")
+            window._rebuild_language("ko")
+            if window.navigation[0].text() != "파일 압축":
+                raise RuntimeError("Switching back to Korean failed")
+            record("GUI_language_switch")
         window.close()
         window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

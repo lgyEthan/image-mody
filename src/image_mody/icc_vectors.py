@@ -11,6 +11,7 @@ from weakref import finalize
 
 from PIL import _imagingcms
 
+from .language import tr
 from .models import CompressionError
 
 
@@ -64,7 +65,7 @@ class VectorTransform:
             for data in (source, target):
                 handle = lib.cmsOpenProfileFromMem(data, len(data))
                 if not handle:
-                    raise CompressionError("ICC 프로파일을 읽을 수 없습니다.")
+                    raise CompressionError(tr("ICC 프로파일을 읽을 수 없습니다."))
                 handles.append(handle)
             src, dst = handles
             self.handle = lib.cmsCreateTransform(
@@ -76,7 +77,7 @@ class VectorTransform:
                 flags,
             )
             if not self.handle:
-                raise CompressionError("벡터 색상 변환을 구성할 수 없습니다.")
+                raise CompressionError(tr("벡터 색상 변환을 구성할 수 없습니다."))
             finalize(self, lib.cmsDeleteTransform, self.handle)
         finally:
             for h in handles:

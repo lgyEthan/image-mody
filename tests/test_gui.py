@@ -911,3 +911,62 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         if dialog:
             dialog.deleteLater()
         dispose(window, app)
+
+
+def test_language_switch_keeps_the_queue_and_uses_english_in_the_worker(
+    png, tmp_path, app, monkeypatch
+):
+    from PySide6.QtCore import QSettings
+
+    from image_mody import app as app_module
+    from image_mody.edits import ImageEdits
+    from image_mody.models import PrintLayout, file_stamp
+    from image_mody.paper import Paper
+    from image_mody.print_dialog import PrintDialog
+
+    monkeypatch.setenv("IMAGE_MODY_LANGUAGE", "ko")
+    preferences = tmp_path / "preferences.ini"
+    settings = QSettings(str(preferences), QSettings.Format.IniFormat)
+    monkeypatch.setattr(app_module, "QSettings", lambda *_: settings)
+    window = MainWindow()
+    dialog = None
+    try:
+        window._asset_loaded(probe(png))
+        window._apply_edits(window.selected_asset(), ImageEdits(width=360, height=240))
+        window._apply_print_layout(
+            window.selected_asset(),
+            PrintLayout(Paper(130, 180), 300, "pdf", None, file_stamp(png), "custom"),
+        )
+        window.dpi.setValue(96)
+        window.advanced_toggle.setChecked(True)
+        asset = window.selected_asset()
+        previous = window.settings()
+
+        window.language_menu.actions()[1].trigger()
+        assert settings.value("language") == "en"
+        assert window.settings() == previous
+        assert window.selected_asset() == asset
+        assert window.advanced_toggle.isChecked()
+        assert window.navigation[0].text() == "Compress Files"
+        assert "Print Size · 130 × 180 mm" in window.steps_label.text()
+        assert window.table.item(0, 2).text() == "360 × 240"
+
+        dialog = PrintDialog(window.selected_asset(), parent=window, preview=png.read_bytes())
+        assert dialog.preset.currentText() == "Custom"
+        assert dialog.direction.itemText(0) == "Portrait"
+        assert dialog.paper == asset.print_layout.paper
+        assert dialog.apply_button.text() == "Apply"
+        dialog.close()
+
+        window._start_estimate()
+        spin(app, lambda: window.estimator is None)
+        assert "Trial compression:" in window.estimate_detail.text()
+        assert "Text and vectors preserved" in window.estimate_detail.text()
+        window.language_menu.actions()[0].trigger()
+        assert settings.value("language") == "ko"
+        assert window.selected_asset() == asset
+        assert window.navigation[0].text() == "파일 압축"
+    finally:
+        if dialog:
+            dialog.deleteLater()
+        dispose(window, app)
