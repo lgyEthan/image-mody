@@ -10,8 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lgyEthan/image-mody/releases/latest"><strong>Download for Mac or Windows</strong></a><br>
-  macOS 15 or later · Apple silicon and Intel · Windows x64
+  <strong>Download Image Mody 1.0.0</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-Windows-x64.zip">Windows (x64)</a>
 </p>
 
 <p align="center">
@@ -24,19 +26,10 @@
 
 ## Install
 
-Open the [latest release](https://github.com/lgyEthan/image-mody/releases/latest), pick a ZIP under **Assets**, and extract it. The app comes with everything it needs to run.
+- **Mac (macOS 15 or later)** — Unzip the download and move `Image Mody.app` to Applications. Apple has notarized both Mac builds.
+- **Windows 10 or 11 (x64)** — Extract the entire ZIP and open `Image Mody.exe` inside the `Image Mody` folder. The executable is unsigned.
 
-| Platform | ZIP filename ends in | Open |
-| --- | --- | --- |
-| Mac with Apple silicon | `macOS-arm64-notarized.zip` | `Image Mody.app` |
-| Mac with Intel | `macOS-Intel-notarized.zip` | `Image Mody.app` |
-| Windows x64 | `Windows-x64.zip` | `Image Mody/Image Mody.exe` |
-
-The Mac downloads are signed with Developer ID and notarized by Apple. On Windows, keep the extracted folder together when moving the app. The Windows executable is unsigned. To verify that GitHub Actions built your ZIP from this repository, run this command in the download folder with GitHub CLI installed.
-
-```sh
-gh attestation verify Image-Mody-v1.0.0-Windows-x64.zip --repo lgyEthan/image-mody
-```
+See the [release notes](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.0) for checksums, Windows build verification, and third-party source code.
 
 The app currently uses Korean labels. The steps below show the labels to look for.
 

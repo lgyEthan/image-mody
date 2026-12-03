@@ -10,8 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lgyEthan/image-mody/releases/latest"><strong>Mac · Windows용 다운로드</strong></a><br>
-  macOS 15 이상 · Apple silicon 및 Intel · Windows x64
+  <strong>Image Mody 1.0.0 다운로드</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-arm64-notarized.zip">Mac (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-macOS-Intel-notarized.zip">Mac (Intel)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.0/Image-Mody-v1.0.0-Windows-x64.zip">Windows (x64)</a>
 </p>
 
 <p align="center">
@@ -24,19 +26,10 @@
 
 ## 설치
 
-[최신 릴리스](https://github.com/lgyEthan/image-mody/releases/latest)의 **Assets**에서 기기에 맞는 ZIP을 받아 압축을 풉니다. 실행에 필요한 구성 요소는 ZIP에 들어 있습니다.
+- **Mac (macOS 15 이상)** — ZIP을 풀고 `Image Mody.app`을 응용 프로그램 폴더로 옮기세요. 두 Mac용 앱 모두 Apple 공증을 받았습니다.
+- **Windows 10 또는 11 (x64)** — ZIP 전체를 풀고 `Image Mody` 폴더 안의 `Image Mody.exe`를 여세요. 실행 파일은 미서명 상태입니다.
 
-| 플랫폼 | ZIP 이름 끝부분 | 실행 파일 |
-| --- | --- | --- |
-| Apple silicon Mac | `macOS-arm64-notarized.zip` | `Image Mody.app` |
-| Intel Mac | `macOS-Intel-notarized.zip` | `Image Mody.app` |
-| Windows x64 | `Windows-x64.zip` | `Image Mody/Image Mody.exe` |
-
-Mac 배포본은 Developer ID로 서명했고 Apple 공증을 받았습니다. Windows에서 앱을 옮길 때는 압축을 푼 폴더를 통째로 옮기세요. Windows 실행 파일은 서명되지 않았습니다. ZIP이 이 저장소의 GitHub Actions에서 빌드됐는지 확인하려면 GitHub CLI를 설치하고 다운로드 폴더에서 다음 명령을 실행하세요.
-
-```sh
-gh attestation verify Image-Mody-v1.0.0-Windows-x64.zip --repo lgyEthan/image-mody
-```
+체크섬, Windows 빌드 검증 방법, 외부 라이브러리의 소스 코드는 [릴리스 안내](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.0)에서 확인할 수 있습니다.
 
 ## 파일 압축
 
