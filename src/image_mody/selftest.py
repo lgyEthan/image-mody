@@ -117,6 +117,7 @@ def run(report_path: Path | None = None) -> int:
             print_output.mkdir()
             printed = print_output / "input_small.pdf"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(printed), "")):
+                window.apply_button.click()
                 window._export()
             wait_for(lambda: window.exporter is None)
             with pikepdf.open(printed) as pdf:
@@ -126,8 +127,11 @@ def run(report_path: Path | None = None) -> int:
                     raise RuntimeError("Compression changed the A0 layout")
                 if int(ink.N) != 4 or ink.read_bytes() != DEFAULT_CMYK.read_bytes():
                     raise RuntimeError("Compression changed the CMYK profile")
-            window._apply_print_layout(window.assets[0], None)
+            window.history_list.setCurrentRow(0)
+            if window.selected_asset() != asset or window.export_button.isEnabled():
+                raise RuntimeError("Restoring the original work state failed")
             record("GUI_print_layout")
+            record("GUI_history_restore")
             editor = EditorDialog(asset, window, preview_data=window.preview_cache.get(asset))
             editor.show()
             wait_for(lambda: editor.source is not None)
@@ -162,6 +166,7 @@ def run(report_path: Path | None = None) -> int:
             output.mkdir()
             chosen = output / "Named output.jpg"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(chosen), "")):
+                window.apply_button.click()
                 window._export()
             wait_for(lambda: window.exporter is None)
             outputs = list((root / "output").glob("*.jpg"))
@@ -179,6 +184,10 @@ def run(report_path: Path | None = None) -> int:
             if window.navigation[0].text() != "파일 압축":
                 raise RuntimeError("Switching back to Korean failed")
             record("GUI_language_switch")
+            window.new_job.click()
+            if window.assets or window.history_list.count() or window.export_button.isEnabled():
+                raise RuntimeError("Starting a new job did not reset the workspace")
+            record("GUI_new_job")
         window.close()
         window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

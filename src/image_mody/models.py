@@ -104,6 +104,7 @@ class Asset:
     orientation: int = 1
     edits: ImageEdits = field(default_factory=ImageEdits)
     print_layout: PrintLayout | None = None
+    compression: Settings | None = None
 
     @property
     def is_pdf(self) -> bool:
@@ -164,7 +165,7 @@ def file_stamp(path: Path) -> tuple:
 
 def source_fingerprints(assets: list[Asset]) -> tuple:
     return tuple(
-        (str(asset.path), *file_stamp(asset.path), asset.edits, asset.print_layout)
+        (str(asset.path), *file_stamp(asset.path), asset.edits, asset.print_layout, asset.compression)
         for asset in assets
     )
 

@@ -41,6 +41,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMenuBar,
     QMessageBox,
@@ -62,7 +64,7 @@ from .file_table import FileTable
 from .imaging import INPUT_EXTENSIONS, quick_estimate
 from .language import current_language, set_language, tr
 from .models import Asset, CompressionError, Settings, human_bytes
-from .service import check_destination, compression_extension
+from .service import check_destination, validate_workflow, working_extension
 from .theme import configure_theme
 from .workers import Estimator, Exporter, Loader, Previewer, SampleEstimator
 
@@ -145,6 +147,9 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1040, 700)
         self.setAcceptDrops(True)
         self.assets: list[Asset] = []
+        self.merge_settings: Settings | None = None
+        self.history = []
+        self.history_index = -1
         self.asset_paths: set[Path] = set()
         self.total_bytes = 0
         self.output_folder: Path | None = None
@@ -193,11 +198,12 @@ class MainWindow(QMainWindow):
         controls.setSpacing(10)
         controls.addWidget(label(tr("작업"), "section"))
         self.operation = SettingComboBox(self.settings_card)
-        self.operation.addItems([tr("파일 압축"), tr("PDF로 합치기"), tr("인쇄 크기")])
+        self.operation.addItems([tr("파일 압축"), tr("PDF로 합치기"), tr("인쇄 용지")])
         self.operation.hide()
         self.navigation = []
         self.navigation_group = QButtonGroup(self.settings_card)
-        for index in range(self.operation.count()):
+        self.navigation = [None] * self.operation.count()
+        for index in (2, 0, 1):
             text = self.operation.itemText(index)
             button = QPushButton(text)
             button.setObjectName("navigation")
@@ -208,7 +214,7 @@ class MainWindow(QMainWindow):
                     self.operation.setCurrentIndex(value) if checked else None
                 )
             )
-            self.navigation.append(button)
+            self.navigation[index] = button
             controls.addWidget(button)
         controls.addSpacing(14)
         sidebar = controls
@@ -331,20 +337,22 @@ class MainWindow(QMainWindow):
         )
         controls.addWidget(self.advanced_panel)
         sidebar.addStretch()
-        self.steps_panel = QWidget()
-        steps = QVBoxLayout(self.steps_panel)
-        steps.setContentsMargins(0, 8, 0, 0)
-        steps.setSpacing(6)
-        steps.addWidget(label(tr("선택 파일의 작업 순서"), "section"))
-        self.steps_label = label("", "muted", True)
-        steps.addWidget(self.steps_label)
-        self.remove_print = QPushButton(tr("인쇄 설정 제거"))
-        self.remove_print.setObjectName("subtle")
-        steps.addWidget(self.remove_print, 0, Qt.AlignmentFlag.AlignLeft)
-        sidebar.addWidget(self.steps_panel)
-        self.steps_panel.hide()
         scroll.setWidget(side)
-        side_outer.addWidget(scroll)
+        side_outer.addWidget(scroll, 1)
+        self.history_panel = QWidget()
+        steps = QVBoxLayout(self.history_panel)
+        steps.setContentsMargins(16, 8, 16, 12)
+        steps.setSpacing(7)
+        steps.addWidget(label(tr("변경 기록"), "section"))
+        self.history_list = QListWidget()
+        self.history_list.setObjectName("history")
+        self.history_list.setUniformItemSizes(True)
+        self.history_list.setFixedHeight(136)
+        self.history_list.setAccessibleName(tr("변경 기록"))
+        self.history_list.setToolTip(tr("단계를 선택하면 그때의 작업 상태로 돌아갑니다."))
+        steps.addWidget(self.history_list)
+        side_outer.addWidget(self.history_panel)
+        self._refresh_history()
         outer.addWidget(self.settings_card)
 
         main = QVBoxLayout()
@@ -364,8 +372,11 @@ class MainWindow(QMainWindow):
         self.queue_title = label(tr("파일 압축"), "heading")
         toolbar.addWidget(self.queue_title)
         toolbar.addStretch()
+        self.new_job = QPushButton(tr("새 작업"))
+        self.new_job.setToolTip(tr("새 작업을 시작합니다. (⌘N / Ctrl+N)"))
         self.add_folder = QPushButton(tr("폴더 추가"))
         self.add_files = QPushButton(tr("＋ 파일 추가"))
+        toolbar.addWidget(self.new_job)
         toolbar.addWidget(self.add_folder)
         toolbar.addWidget(self.add_files)
         queue_layout.addLayout(toolbar)
@@ -443,7 +454,7 @@ class MainWindow(QMainWindow):
             tr("PDF에 배치된 이미지의 페이지, 픽셀 크기와 유효 DPI를 표시합니다.")
         )
         metrics.addWidget(self.pdf_info)
-        self.print_button = QPushButton(tr("배치 설정…"))
+        self.print_button = QPushButton(tr("인쇄 용지 설정…"))
         self.print_button.setToolTip(tr("선택한 파일의 인쇄 크기와 배치를 설정합니다."))
         self.print_button.setEnabled(False)
         metrics.addWidget(self.print_button)
@@ -484,7 +495,7 @@ class MainWindow(QMainWindow):
         self.status = label(tr("파일을 추가하세요"), "caption")
         self.status.setMinimumWidth(50)
         bottom.addWidget(self.status, 1)
-        self.show_log = QPushButton(tr("작업 기록"))
+        self.show_log = QPushButton(tr("내보내기 결과"))
         self.show_log.setObjectName("subtle")
         self.open_folder = QPushButton(tr("저장 폴더 열기"))
         self.open_folder.setObjectName("subtle")
@@ -492,10 +503,15 @@ class MainWindow(QMainWindow):
         self.cancel_button = QPushButton(tr("취소"))
         self.cancel_button.setEnabled(False)
         self.cancel_button.hide()
-        self.export_button = QPushButton(tr("저장…"))
+        self.apply_button = QPushButton(tr("선택에 압축 적용"))
+        self.apply_button.setEnabled(False)
+        self.export_button = QPushButton(tr("내보내기…"))
         self.export_button.setObjectName("primary")
         self.export_button.setEnabled(False)
-        for widget in (self.open_folder, self.show_log, self.cancel_button, self.export_button):
+        for widget in (
+            self.open_folder, self.show_log, self.cancel_button, self.apply_button,
+            self.export_button,
+        ):
             bottom.addWidget(widget)
         main.addLayout(bottom)
         self.log = QPlainTextEdit()
@@ -506,11 +522,14 @@ class MainWindow(QMainWindow):
 
     def _connect(self):
         file_menu = self.menuBar().addMenu(tr("파일"))
+        new_action = file_menu.addAction(tr("새 작업"))
+        new_action.setShortcut(QKeySequence.StandardKey.New)
+        new_action.triggered.connect(self._start_new_job)
         add_action = QAction(tr("파일 추가…"), file_menu)
         add_action.setShortcut(QKeySequence.StandardKey.Open)
         add_action.triggered.connect(self._pick_files)
         file_menu.addAction(add_action)
-        save_action = QAction(tr("저장…"), file_menu)
+        save_action = QAction(tr("내보내기…"), file_menu)
         save_action.setShortcut(QKeySequence.StandardKey.Save)
         save_action.triggered.connect(self._export)
         file_menu.addAction(save_action)
@@ -549,10 +568,13 @@ class MainWindow(QMainWindow):
             installer.triggered.connect(self._install_for_user)
             help_menu.addAction(installer)
         self.add_files.clicked.connect(self._pick_files)
+        self.new_job.clicked.connect(self._start_new_job)
+        self.apply_button.clicked.connect(self._apply)
+        self.history_list.currentRowChanged.connect(self._restore_history)
         self.add_folder.clicked.connect(self._pick_input_folder)
         self.open_folder.clicked.connect(self._open_output)
         self.remove.clicked.connect(self._remove)
-        self.clear_all.clicked.connect(self._clear)
+        self.clear_all.clicked.connect(self._start_new_job)
         self.up.clicked.connect(lambda: self._move(-1))
         self.down.clicked.connect(lambda: self._move(1))
         self.show_log.clicked.connect(lambda: self.log.setVisible(not self.log.isVisible()))
@@ -577,9 +599,6 @@ class MainWindow(QMainWindow):
         self.pdf_info.clicked.connect(self._show_pdf_dpi)
         self.edit_button.clicked.connect(self._open_editor)
         self.print_button.clicked.connect(self._open_print)
-        self.remove_print.clicked.connect(
-            lambda: self._apply_print_layout(self.selected_asset(), None)
-        )
         self.table.cellDoubleClicked.connect(
             lambda *_: (
                 self._open_print()
@@ -792,15 +811,12 @@ class MainWindow(QMainWindow):
             else tr("인쇄 크기를 유지하며 해상도를 조절합니다.")
         )
         self.quality.setEnabled(not self.artwork.isChecked())
-        self.export_button.setText(
-            tr("인쇄 사본 저장…") if printing else tr("PDF 저장…") if merge else tr("저장…")
-        )
         self.after.clear_image(tr("계산 후 표시"))
         # Invalidate all previous measurements when settings or selection change.
         for row in range(self.table.rowCount()):
             self.table.item(row, 4).setText("—")
             if self.table.item(row, 5).text() in {tr("계산 완료"), tr("용량 미달")}:
-                self.table.item(row, 5).setText(tr("대기"))
+                self.table.item(row, 5).setText(self._asset_status(self.assets[row]))
         asset = self.selected_asset()
         layout = asset.print_layout if asset else None
         self.pdf_info.setVisible(bool(asset and self._is_pdf_output(asset)))
@@ -829,7 +845,11 @@ class MainWindow(QMainWindow):
             if asset and asset.edits.active
             else tr("원본")
         )
-        self._update_steps(asset, operation)
+        self.apply_button.setVisible(not printing)
+        self.apply_button.setText(tr("병합 적용") if merge else tr("선택에 압축 적용"))
+        self.apply_button.setEnabled(bool(asset) and not self.loaders and not self.exporter)
+        self.new_job.setEnabled(not self.exporter and not self.loaders)
+        self.history_list.setEnabled(not self.exporter and not self.loaders)
         self.inspector.setVisible(asset is not None)
         self.measure_button.setEnabled(asset is not None and not self.loaders and not self.exporter)
         if asset != self.preview_asset:
@@ -848,9 +868,9 @@ class MainWindow(QMainWindow):
             self.estimate_title.setText(tr("인쇄 크기"))
             self.metric_label.setText(self._paper_label(layout) if layout else tr("설정 안 됨"))
             self.estimate_detail.setText(
-                tr("이 배치에서 바로 압축하거나 인쇄 사본을 저장할 수 있습니다.")
+                tr("인쇄 용지가 적용되었습니다. 파일 압축을 추가하거나 내보낼 수 있습니다.")
                 if layout
-                else tr("‘배치 설정’에서 용지 크기와 사진 위치를 정하세요.")
+                else tr("‘인쇄 용지 설정’에서 용지 크기와 사진 위치를 정하세요.")
             )
             self.estimate_note.clear()
             self.debounce.start()
@@ -1001,49 +1021,129 @@ class MainWindow(QMainWindow):
         )
         return f"{preset}{w:.5g} × {h:.5g} mm"
 
-    def _update_steps(self, asset, operation):
-        self.steps_panel.setVisible(asset is not None)
-        if asset is None:
+    def _refresh_history(self):
+        self.history_list.blockSignals(True)
+        self.history_list.clear()
+        for action, detail, _, _ in self.history:
+            description = tr(action)
+            if detail:
+                description = f"{description} · {detail}"
+            item = QListWidgetItem(description)
+            item.setToolTip(description)
+            self.history_list.addItem(item)
+        self.history_list.setCurrentRow(self.history_index)
+        self.history_list.blockSignals(False)
+        self.history_panel.setVisible(bool(self.history))
+
+    def _record(self, action, detail=""):
+        state = tuple(self.assets), self.merge_settings
+        if self.history_index >= 0 and self.history[self.history_index][2:] == state:
             return
-        steps = [tr("원본")]
-        edits = asset.edits
-        if edits.active:
-            names = [
-                name
-                for enabled, name in (
-                    (edits.crop_box, tr("자르기")),
-                    (edits.rotation, tr("회전")),
-                    (edits.width, tr("픽셀 크기")),
-                    (edits.mosaics, tr("모자이크")),
-                )
-                if enabled
-            ]
-            steps.append(tr("사진 편집 · ") + ", ".join(names))
-        layout = asset.print_layout
-        if layout:
-            color = (
-                f" · {'sRGB' if layout.colors.target == 'srgb' else 'CMYK'}"
-                if layout.colors
-                else ""
-            )
-            sheet = (
-                layout.preset
-                if layout.preset not in {"", "custom", "original-ratio"}
-                else self._paper_label(layout)
-            )
-            steps.append(tr("인쇄 크기 · {0}{1}", sheet, color))
-        if operation != 2:
-            target = (
-                tr("최대 {0:g} MB", self.max_mib.value())
-                if self.mode.currentData() == "size"
-                else f"{self.dpi.value()} DPI"
-            )
-            steps.append(f"{self.operation.currentText()} · {target}")
-        self.steps_label.setText("\n↓  ".join(steps))
-        self.steps_label.setMinimumHeight(
-            self.steps_label.heightForWidth(self.settings_card.width() - 44)
+        del self.history[self.history_index + 1:]
+        self.history.append((action, detail, *state))
+        self.history_index = len(self.history) - 1
+        self._refresh_history()
+
+    def _restore_history(self, index):
+        if index < 0 or index == self.history_index or self.loaders or self.exporter:
+            return
+        asset = self.selected_asset()
+        path = asset.path if asset else None
+        _, _, assets, self.merge_settings = self.history[index]
+        self.history_index = index
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        self.assets = []
+        self.asset_paths.clear()
+        self.total_bytes = 0
+        for restored in assets:
+            self._asset_loaded(restored)
+        for row, restored in enumerate(assets):
+            if restored.path == path:
+                self.table.selectRow(row)
+                break
+        self.table.blockSignals(False)
+        self._queue_changed()
+        selected = self.selected_asset()
+        settings = (
+            self.merge_settings if self.operation.currentIndex() == 1
+            else selected.compression if selected else None
         )
-        self.remove_print.setVisible(layout is not None)
+        if settings:
+            self._restore_compression_controls(settings)
+        self._settings_changed()
+        self.status.setText(tr("선택한 단계로 돌아왔습니다."))
+
+    def _restore_compression_controls(self, settings):
+        for widget, value in (
+            (self.mode, settings.mode),
+            (self.format, settings.output_format),
+            (self.jpeg_engine, settings.jpeg_engine),
+            (self.pdf_style, settings.rasterize_pdf),
+        ):
+            widget.blockSignals(True)
+            widget.setCurrentIndex(widget.findData(value))
+            widget.blockSignals(False)
+        for widget, value in (
+            (self.dpi, round(settings.target_dpi)),
+            (self.max_mib, settings.max_bytes / 1_000_000),
+            (self.quality, settings.quality),
+            (self.min_quality, settings.min_quality),
+            (self.reference, round(settings.reference_dpi)),
+            (self.print_width, settings.print_width_mm or 0),
+        ):
+            widget.blockSignals(True)
+            widget.setValue(value)
+            widget.blockSignals(False)
+        for widget, checked in (
+            (self.artwork, settings.content == "artwork"),
+            (self.strip_metadata, settings.strip_metadata),
+        ):
+            widget.blockSignals(True)
+            widget.setChecked(checked)
+            widget.blockSignals(False)
+
+    @staticmethod
+    def _asset_status(asset):
+        if asset.compression:
+            return tr("압축 적용됨")
+        if asset.print_layout:
+            return tr("인쇄 용지 적용됨")
+        return tr("편집됨") if asset.edits.active else tr("대기")
+
+    def _apply(self):
+        if self.loaders or self.exporter or not self.assets:
+            return
+        operation = self.operation.currentIndex()
+        if operation == 2:
+            return
+        rows = sorted({index.row() for index in self.table.selectionModel().selectedRows()})
+        applied = self.assets if operation == 1 else [self.assets[row] for row in rows]
+        if not applied:
+            return
+        try:
+            settings = self.settings()
+            for asset in applied:
+                validate_workflow(asset, settings)
+        except CompressionError as exc:
+            QMessageBox.warning(self, tr("설정 확인"), str(exc))
+            return
+        self._record("원본")
+        if operation == 1:
+            self.merge_settings = settings
+            self._record("병합 적용")
+        else:
+            for row in rows:
+                self.assets[row] = replace(self.assets[row], compression=settings)
+                self.table.item(row, 5).setText(self._asset_status(self.assets[row]))
+            target = (
+                f"{settings.max_bytes / 1_000_000:g} MB"
+                if settings.mode == "size"
+                else f"{settings.target_dpi:g} DPI"
+            )
+            self._record("압축 적용", target)
+        self._settings_changed()
+        self.status.setText(tr("작업에 적용했습니다. 계속 수정하거나 내보내세요."))
 
     def selected_asset(self) -> Asset | None:
         row = self.table.currentRow()
@@ -1092,12 +1192,19 @@ class MainWindow(QMainWindow):
     def _apply_print_layout(self, asset, layout):
         if asset is None or asset not in self.assets or layout == asset.print_layout:
             return
-        self._replace_asset(asset, replace(asset, print_layout=layout))
-        self.status.setText(
-            tr("인쇄 배치 적용 · 파일 압축으로 이어서 작업할 수 있습니다.")
-            if layout
-            else tr("인쇄 설정 제거됨")
-        )
+        changed = replace(asset, print_layout=layout)
+        try:
+            if changed.compression:
+                validate_workflow(changed, changed.compression)
+            if self.merge_settings:
+                validate_workflow(changed, self.merge_settings)
+        except CompressionError as exc:
+            QMessageBox.warning(self, tr("설정 확인"), str(exc))
+            return
+        self._record("원본")
+        self._replace_asset(asset, changed)
+        self._record("인쇄 용지 적용", self._paper_label(layout) if layout else "")
+        self.status.setText(tr("인쇄 용지가 적용되었습니다. 파일 압축을 추가하거나 내보낼 수 있습니다."))
 
     def _open_editor(self):
         asset = self.selected_asset()
@@ -1128,7 +1235,9 @@ class MainWindow(QMainWindow):
             return
         edits.validate()
         changed = replace(asset, edits=edits)
+        self._record("원본")
         self._replace_asset(asset, changed)
+        self._record("사진 편집", asset.path.name)
 
     def _replace_asset(self, asset, changed):
         row = self.assets.index(asset)
@@ -1139,13 +1248,7 @@ class MainWindow(QMainWindow):
         self.sample_cache.pop(asset, None)
         if not changed.is_pdf:
             self.table.item(row, 2).setText(" × ".join(str(v) for v in changed.pixel_size))
-        self.table.item(row, 5).setText(
-            tr("인쇄 배치")
-            if changed.print_layout
-            else tr("편집됨")
-            if changed.edits.active
-            else tr("대기")
-        )
+        self.table.item(row, 5).setText(self._asset_status(changed))
         self._settings_changed()
 
     def _start_preview(self):
@@ -1345,6 +1448,8 @@ class MainWindow(QMainWindow):
     def add_paths(self, paths: list[Path]):
         if self.exporter and self.exporter.isRunning():
             return
+        if self.assets and not self.loaders:
+            self._record("원본")
         loader = Loader(paths, self)
         self.loaders.append(loader)
         self.debounce.stop()
@@ -1360,6 +1465,9 @@ class MainWindow(QMainWindow):
         loader.finished.connect(lambda: self._loader_finished(loader))
         self.status.setText(tr("파일 정보를 불러오는 중…"))
         self.export_button.setEnabled(False)
+        self.apply_button.setEnabled(False)
+        self.new_job.setEnabled(False)
+        self.history_list.setEnabled(False)
         loader.start()
 
     def _loader_finished(self, loader):
@@ -1369,7 +1477,8 @@ class MainWindow(QMainWindow):
             self.status.setText(
                 tr("{0}개 파일 준비됨 · 선택한 파일의 예상 결과를 표시합니다.", len(self.assets))
             )
-            self.export_button.setEnabled(bool(self.assets))
+            if self.assets:
+                self._record("파일 추가" if self.history else "원본")
             self._settings_changed()
 
     def _asset_loaded(self, asset: Asset):
@@ -1396,13 +1505,7 @@ class MainWindow(QMainWindow):
             if asset.is_pdf
             else (f"{asset.dpi_x:.0f}" if asset.dpi_x else tr("정보 없음"))
         )
-        status = (
-            tr("인쇄 배치")
-            if asset.print_layout
-            else tr("편집됨")
-            if asset.edits.active
-            else tr("대기")
-        )
+        status = self._asset_status(asset)
         for column, value in enumerate(
             (asset.path.name, human_bytes(asset.size_bytes), size, dpi, "—", status)
         ):
@@ -1426,6 +1529,9 @@ class MainWindow(QMainWindow):
 
     def _remove(self):
         rows = sorted({item.row() for item in self.table.selectedItems()}, reverse=True)
+        if not rows:
+            return
+        self._record("원본")
         self.table.blockSignals(True)
         for row in rows:
             self.total_bytes -= self.assets[row].size_bytes
@@ -1436,7 +1542,37 @@ class MainWindow(QMainWindow):
             self.table.removeRow(row)
         self.table.blockSignals(False)
         self._queue_changed()
+        if not self.assets:
+            self.merge_settings = None
+        self._record("파일 제거")
         self._settings_changed()
+
+    def _start_new_job(self):
+        if self.exporter or self.loaders:
+            return
+        self.history.clear()
+        self.history_index = -1
+        self.merge_settings = None
+        self.trial_cache = None
+        self.last_saved_folder = None
+        self.open_folder.hide()
+        self.log.clear()
+        self.log.hide()
+        self._clear()
+        self._refresh_history()
+        self.operation.setCurrentIndex(0)
+        self.mode.setCurrentIndex(0)
+        self.dpi.setValue(300)
+        self.max_mib.setValue(2)
+        self.format.setCurrentIndex(0)
+        self.pdf_style.setCurrentIndex(0)
+        self.strip_metadata.setChecked(False)
+        self.reference.setValue(300)
+        self.print_width.setValue(0)
+        self.advanced_toggle.setChecked(False)
+        self.preset.setCurrentIndex(2)
+        self._preset_changed()
+        self.status.setText(tr("파일을 추가하세요"))
 
     def _clear(self):
         for loader in self.loaders:
@@ -1458,6 +1594,7 @@ class MainWindow(QMainWindow):
         target = row + delta
         if row < 0 or not 0 <= target < len(self.assets):
             return
+        self._record("원본")
         self.table.blockSignals(True)
         self.assets[row], self.assets[target] = self.assets[target], self.assets[row]
         for column in range(self.table.columnCount()):
@@ -1467,18 +1604,30 @@ class MainWindow(QMainWindow):
             self.table.setItem(target, column, old)
         self.table.selectRow(target)
         self.table.blockSignals(False)
+        self._record("순서 변경")
         self._settings_changed()
 
     def _open_output(self):
         if self.last_saved_folder and self.last_saved_folder.is_dir():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.last_saved_folder)))
 
-    def _can_export(self):
-        if self.exporter or self.loaders or not self.assets:
-            return False
-        return self.operation.currentIndex() != 2 or bool(self.selected_asset().print_layout)
+    def _export_assets(self):
+        if self.merge_settings:
+            return list(self.assets)
+        return [
+            asset for asset in self.assets
+            if asset.compression or asset.print_layout or asset.edits.active
+        ]
 
-    def _batch_names(self, assets, settings):
+    def _can_export(self):
+        return not self.exporter and not self.loaders and bool(self._export_assets())
+
+    @staticmethod
+    def _export_stem(asset):
+        suffix = "_small" if asset.compression else "_print" if asset.print_layout else "_edited"
+        return asset.path.stem + suffix
+
+    def _batch_names(self, assets):
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("일괄 저장 이름"))
         dialog.resize(620, 360)
@@ -1494,8 +1643,8 @@ class MainWindow(QMainWindow):
             for col, value in enumerate(
                 (
                     asset.path.name,
-                    f"{asset.path.stem}_small",
-                    compression_extension(asset, settings),
+                    self._export_stem(asset),
+                    working_extension(asset),
                 )
             ):
                 item = QTableWidgetItem(value)
@@ -1530,36 +1679,31 @@ class MainWindow(QMainWindow):
     def _export(self):
         if not self._can_export():
             return
-        operation = self.operation.currentIndex()
-        asset = self.selected_asset()
+        assets = self._export_assets()
+        asset = assets[0]
         folder = self.output_folder or asset.path.parent
-        assets = list(self.assets)
+        settings = self.merge_settings
         name = None
         stems = None
         destination = None
-        print_only = operation == 2
         try:
-            settings = None if print_only else self.settings()
-            if operation == 0 and len(assets) > 1:
+            if not settings and len(assets) > 1:
                 chosen = QFileDialog.getExistingDirectory(
-                    self, tr("압축 파일을 저장할 폴더"), str(folder)
+                    self, tr("파일을 내보낼 폴더"), str(folder)
                 )
                 if not chosen:
                     return
                 folder = Path(chosen)
-                stems = self._batch_names(assets, settings)
+                stems = self._batch_names(assets)
                 if stems is None:
                     return
             else:
-                if print_only:
-                    extension = asset.print_layout.extension(asset.path)
-                    suggestion = f"{asset.path.stem}_print{extension}"
-                    title = tr("인쇄 사본 저장")
-                elif operation == 1:
+                if settings:
                     extension, suggestion, title = ".pdf", "merged.pdf", tr("병합 PDF 저장")
                 else:
-                    extension = compression_extension(asset, settings)
-                    suggestion, title = f"{asset.path.stem}_small{extension}", tr("압축 파일 저장")
+                    extension = working_extension(asset)
+                    suggestion = self._export_stem(asset) + extension
+                    title = tr("파일 내보내기")
                 selection, _ = QFileDialog.getSaveFileName(
                     self,
                     title,
@@ -1584,11 +1728,9 @@ class MainWindow(QMainWindow):
                     ):
                         return
                     destination = corrected
-                check_destination(destination, assets)
+                check_destination(destination, self.assets)
                 folder = destination.parent
-                if print_only:
-                    assets = [asset]
-                elif operation == 1:
+                if settings:
                     name = destination.name
         except (CompressionError, OSError) as exc:
             QMessageBox.warning(self, tr("설정 확인"), str(exc))
@@ -1607,7 +1749,7 @@ class MainWindow(QMainWindow):
             name,
             self,
             cached=self.trial_cache,
-            print_only=print_only,
+            workflow=True,
             destination=destination,
             stems=stems,
         )
@@ -1625,6 +1767,7 @@ class MainWindow(QMainWindow):
         for widget in (self.settings_card, self.queue_card):
             widget.setEnabled(not active)
         self.export_button.setEnabled(not active and self._can_export())
+        self.apply_button.setEnabled(not active and bool(self.assets))
         self.cancel_button.setEnabled(active)
         self.cancel_button.setVisible(active)
         self.progress.setVisible(active)

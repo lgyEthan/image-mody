@@ -38,7 +38,7 @@ Choose **언어 / Language → English** to use the English interface. The app r
 1. Drop in your files or use **파일 추가** (Add files) or **폴더 추가** (Add folder). Common inputs include JPEG, PNG, HEIC, TIFF, BMP, WebP, AVIF, and PDF.
 2. Choose **파일 압축** (Compress files). Use **DPI 지정** to change resolution while keeping the print size, or **최대 파일 크기** to set a size limit for each output. In size-limit mode, Image Mody adjusts quality and resolution together.
 3. Select a file to see an estimate. Click **결과 확인** (Check result) to run a trial compression and see the actual size and DPI before saving.
-4. Click **저장…** (Save) and name the file in the system dialog. For a batch, pick a folder and set the individual names together.
+4. Select the files you want to change and click **선택에 압축 적용** (Apply Compression). Choose **내보내기…** (Export) when the job is ready. For a batch, pick a folder and set the individual names together.
 
 For PDFs, **이미지 DPI…** shows the effective resolution of each placed image. Use **PDF · 페이지를 이미지로** to make each page a single sRGB image at the chosen DPI. Text, links, and forms become part of the picture.
 
@@ -52,9 +52,9 @@ Apply the edit to return to the list. You can reopen it to make changes before s
 
 ## Set the print size
 
-Select a file, choose **인쇄 크기** (Print size) in the sidebar, and open **배치 설정…** (Layout). Pick an A or B size, a photo or poster preset, or enter your dimensions. Drag the artwork to move it and drag a corner to scale it. The preview shows the margin or crop on each edge in millimetres.
+Select a file, choose **인쇄 용지** (Print Paper) in the sidebar, and open **인쇄 용지 설정…** (Set Paper Size). Pick an A or B size, a photo or poster preset, or enter your dimensions. Drag the artwork to move it and drag a corner to scale it. The preview shows the margin or crop on each edge in millimetres.
 
-Click **적용** (Apply) to add the layout to that file's steps. Choose **파일 압축** or **PDF로 합치기** to continue from the layout, or click **인쇄 사본 저장…** to save the layout directly. For a JPEG, PNG, or TIFF, **인쇄 크기만 변경** sets the print dimensions while keeping the encoded pixels and file format.
+Apply the paper settings and continue to **파일 압축** (Compress Files) if needed. Click a step in **변경 기록** (History) to restore the job at that point. **새 작업** (New Job, ⌘N or Ctrl+N) clears the workspace. For a JPEG, PNG, or TIFF, **인쇄 크기만 변경** sets the print dimensions while keeping the encoded pixels and file format.
 
 PDF sizing uses an incremental update. The original file stays at the beginning of the copy. Text, fonts and embedded pictures retain their detail, and supported links and form fields follow the artwork. Signed documents and features such as scripted forms are checked before export.
 
@@ -62,7 +62,7 @@ PDF sizing uses an incremental update. The original file stays at the beginning 
 
 ## Combine files into a PDF
 
-Choose **PDF로 합치기** (Combine into PDF) and put the files in page order. You can mix images, multi-page TIFFs, and PDFs. A size limit applies to the entire merged PDF.
+Choose **PDF로 합치기** (Combine into PDF) and put the files in page order. You can mix images, multi-page TIFFs, and PDFs. Apply the merge and export when ready. A size limit applies to the entire merged PDF.
 
 When compressing an existing PDF, Image Mody keeps the text, vector artwork, and page dimensions intact. It can shrink eligible embedded images, so a document made mostly of text or vectors may already be close to its smallest size.
 

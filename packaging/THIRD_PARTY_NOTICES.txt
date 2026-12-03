@@ -38,8 +38,8 @@ license terms, rather than this overview, govern each respective component.
 
 Corresponding source
 
-The same release includes Image-Mody-v1.0.3-third-party-sources.zip and its SHA-256
-checksum at https://github.com/lgyEthan/image-mody/releases/tag/v1.0.3 . This archive
+The same release includes Image-Mody-v1.0.4-third-party-sources.zip and its SHA-256
+checksum at https://github.com/lgyEthan/image-mody/releases/tag/v1.0.4 . This archive
 contains the exact Qt, PySide6/shiboken6, libheif, libde265, pillow-heif, pikepdf,
 img2pdf, Little CMS and PyInstaller sources, plus Image Mody's codec build and packaging scripts.
 SOURCE_INDEX.txt records the upstream locations and verified SHA-256 hashes.

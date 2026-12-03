@@ -194,6 +194,7 @@ class Exporter(ProcessWorker):
         print_only=False,
         destination=None,
         stems=None,
+        workflow=False,
     ):
         super().__init__(
             "export",
@@ -206,6 +207,7 @@ class Exporter(ProcessWorker):
             print_only=print_only,
             destination=destination,
             stems=stems,
+            workflow=workflow,
         )
         self.results, self.errors = [], []
         self.received_completion = False

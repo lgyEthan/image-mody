@@ -107,6 +107,10 @@ def configure_theme(app: QApplication, dark: bool | None = None) -> None:
     QTableWidget { background: @base; border: none; gridline-color: @line; selection-background-color: @selection; selection-color: @selected; outline: 0; }
     QTableWidget::item { padding: 6px 8px; border-bottom: 1px solid @line; }
     QTableWidget::item:selected, QTableWidget::item:selected:!active { background: @selection; color: @selected; }
+    QListWidget#history { background: transparent; border: none; outline: 0; font-size: 12px; }
+    QListWidget#history::item { padding: 5px 7px; border-radius: 5px; }
+    QListWidget#history::item:hover { background: @hover; }
+    QListWidget#history::item:selected { background: @selection; color: @selected; }
     QHeaderView::section { background: @base; color: @muted; border: none; border-bottom: 1px solid @line; padding: 9px 8px; font-size: 11px; }
     QScrollBar:vertical { background: transparent; width: 8px; border: none; }
     QScrollBar:horizontal { background: transparent; height: 8px; border: none; }

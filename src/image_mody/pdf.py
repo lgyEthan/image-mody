@@ -248,6 +248,14 @@ def _without_document_metadata(data: bytes, cancel) -> bytes:
         return _save(pdf, recompress=False, strip_metadata=True)
 
 
+def _cmyk_space(colorspace) -> bool:
+    return colorspace == Name.DeviceCMYK or (
+        isinstance(colorspace, Array)
+        and colorspace[0] == Name.ICCBased
+        and int(colorspace[1].get("/N", 0)) == 4
+    )
+
+
 def _eligible(obj: pikepdf.Object, *, allow_soft_mask=False) -> bool:
     if any(key in obj for key in ("/Mask", "/Decode", "/Alternates", "/OPI")):
         return False
@@ -269,17 +277,21 @@ def _eligible(obj: pikepdf.Object, *, allow_soft_mask=False) -> bool:
     if int(obj.get("/BitsPerComponent", 0)) != 8:
         return False
     colorspace = obj.get("/ColorSpace")
-    if colorspace not in (Name.DeviceRGB, Name.DeviceGray):
+    if colorspace not in (Name.DeviceRGB, Name.DeviceGray, Name.DeviceCMYK):
         if not (
             isinstance(colorspace, Array)
             and colorspace[0] == Name.ICCBased
-            and int(colorspace[1].get("/N", 0)) in (1, 3)
+            and int(colorspace[1].get("/N", 0)) in (1, 3, 4)
         ):
             return False
     filters = obj.get("/Filter")
     if filters is not None:
         items = filters if isinstance(filters, Array) else [filters]
-        if any(item not in {Name.FlateDecode, Name.DCTDecode} for item in items):
+        # CMYK DCT can use inverted ink samples or an Adobe color transform.
+        allowed = (
+            {Name.FlateDecode} if _cmyk_space(colorspace) else {Name.FlateDecode, Name.DCTDecode}
+        )
+        if any(item not in allowed for item in items):
             return False
     return True
 
@@ -339,13 +351,18 @@ class PDFWorkspace:
         if im is None:
             if full_size[0] * full_size[1] > Image.MAX_IMAGE_PIXELS:
                 raise ValueError(tr("PDF 이미지가 안전한 디코딩 크기를 초과합니다."))
-            im = PdfImage(obj).as_pil_image()
-            im.load()
+            cmyk = _cmyk_space(obj.ColorSpace)
+            if cmyk:
+                # QPDF decodes stream filters and predictors without changing ink channels.
+                im = Image.frombytes("CMYK", full_size, obj.read_bytes())
+            else:
+                im = PdfImage(obj).as_pil_image()
+                im.load()
             if "/SMask" in obj and im.mode in {"RGBA", "LA"}:
                 colors = im.convert("RGB" if im.mode == "RGBA" else "L")
                 im.close()
                 im = colors
-            if im.mode not in {"RGB", "L"}:
+            if im.mode not in {"RGB", "L", "CMYK"}:
                 im.close()
                 raise ValueError(tr("지원하지 않는 PDF 색상 모델"))
             self.artwork[key] = im.getcolors(256) is not None
@@ -408,7 +425,11 @@ def _pdf_candidate(
                     try:
                         resized, cached = workspace.pixels(key, size)
                         # Low-color graphics keep a lossless codec, including in photo mode.
-                        artwork = settings.content == "artwork" or workspace.artwork[key]
+                        artwork = (
+                            resized.mode == "CMYK"
+                            or settings.content == "artwork"
+                            or workspace.artwork[key]
+                        )
                         if artwork:
                             encoded, filter_name = (
                                 zlib.compress(resized.tobytes(), 6),

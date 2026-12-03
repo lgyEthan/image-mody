@@ -52,6 +52,7 @@ def test_gui_estimate_latest_settings_and_export(png, tmp_path, app, monkeypatch
         monkeypatch.setattr(
             QFileDialog, "getSaveFileName", lambda *_: (str(output / "Custom name.jpg"), "")
         )
+        window.apply_button.click()
         window._export()
         spin(app, lambda: window.exporter is None)
         assert (output / "Custom name.jpg").read_bytes() == cached_bytes
@@ -611,6 +612,7 @@ def test_size_mode_hides_dpi_and_exports_under_cap_with_publication_preset(
         monkeypatch.setattr(
             QFileDialog, "getSaveFileName", lambda *_: (str(output / "Sized.jpg"), "")
         )
+        window.apply_button.click()
         window._export()
         spin(app, lambda: window.exporter is None)
         outputs = list((tmp_path / "size-output").glob("*.jpg"))
@@ -678,6 +680,7 @@ def test_crashed_export_reports_failure_and_restores_controls(png, tmp_path, app
         monkeypatch.setattr(
             QFileDialog, "getSaveFileName", lambda *_: (str(tmp_path / "failed.png"), "")
         )
+        window.apply_button.click()
         window._export()
         spin(app, lambda: window.exporter is None)
         assert "저장 실패" in window.status.text()
@@ -831,7 +834,7 @@ def test_print_canvas_drag_resize_linked_photo_dimensions_and_export(
         dialog.apply_button.click()
         assert dialog.layout_result
         window._apply_print_layout(window.assets[0], dialog.layout_result)
-        assert "150 × 100 mm" in window.steps_label.text()
+        assert "150 × 100 mm" in window.history_list.currentItem().text()
         assert not list(tmp_path.glob("*_print.png"))
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: ("", ""))
         window.export_button.click()
@@ -865,7 +868,8 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         window._asset_loaded(probe(png))
         window._apply_edits(window.selected_asset(), ImageEdits(width=360, height=240))
         window.navigation[2].click()
-        assert not window.export_button.isEnabled()
+        assert window.print_button.text() == "인쇄 용지 설정…"
+        assert window.export_button.isEnabled()
         dialog = PrintDialog(window.selected_asset(), parent=window, preview=original)
         dialog.preset.setCurrentText("A0")
         dialog.color.setCurrentIndex(dialog.color.findData("cmyk"))
@@ -876,9 +880,14 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         assert window.export_button.isEnabled()
         assert not list(tmp_path.glob("*.pdf"))
         window.navigation[0].click()
-        steps = window.steps_label.text()
-        assert steps.index("사진 편집") < steps.index("A0") < steps.index("파일 압축")
         window.dpi.setValue(8)
+        window.apply_button.click()
+        steps = [window.history_list.item(i).text() for i in range(window.history_list.count())]
+        assert steps == [
+            "원본", "사진 편집 · sample.png", "인쇄 용지 적용 · A0 · 841 × 1189 mm",
+            "압축 적용 · 8 DPI",
+        ]
+        assert not list(tmp_path.glob("*.pdf"))
         window._start_estimate()
         spin(app, lambda: window.estimator is None)
         assert window.trial_cache
@@ -892,6 +901,7 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         assert compressed.read_bytes() == window.trial_cache.path.read_bytes()
 
         window.navigation[1].click()
+        window.apply_button.click()
         merged = tmp_path / "Chosen merge.pdf"
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(merged), ""))
         window.export_button.click()
@@ -903,10 +913,28 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
                 assert sizes == pytest.approx([0, 0, 841, 1189])
                 image = next(iter(page.Resources.XObject.values()))
                 assert image.ColorSpace[1].read_bytes() == DEFAULT_CMYK.read_bytes()
+                assert 0 < int(image.Width) < 360
         assert png.read_bytes() == original
-        window.remove_print.click()
+        window.history_list.setCurrentRow(1)
         assert window.selected_asset().print_layout is None
+        assert window.selected_asset().compression is None
+        assert window.merge_settings is None
         assert window.selected_asset().edits.active
+        window.history_list.setCurrentRow(3)
+        assert window.selected_asset().print_layout.paper.width_mm == 841
+        assert window.selected_asset().compression.target_dpi == 8
+        window.history_list.setCurrentRow(1)
+        window.navigation[0].click()
+        window.dpi.setValue(12)
+        window.apply_button.click()
+        window._apply_print_layout(window.selected_asset(), dialog.layout_result)
+        assert window.selected_asset().compression.target_dpi == 12
+        assert window.selected_asset().print_layout.paper.width_mm == 841
+        assert window.history_list.count() == 4
+        window.new_job.click()
+        assert not window.assets and not window.history_list.count()
+        assert not window.export_button.isEnabled()
+        assert window.preset.currentIndex() == 2 and window.operation.currentIndex() == 0
     finally:
         if dialog:
             dialog.deleteLater()
@@ -948,7 +976,7 @@ def test_language_switch_keeps_the_queue_and_uses_english_in_the_worker(
         assert window.selected_asset() == asset
         assert window.advanced_toggle.isChecked()
         assert window.navigation[0].text() == "Compress Files"
-        assert "Print Size · 130 × 180 mm" in window.steps_label.text()
+        assert "Paper Size Applied · 130 × 180 mm" == window.history_list.currentItem().text()
         assert window.table.item(0, 2).text() == "360 × 240"
 
         dialog = PrintDialog(window.selected_asset(), parent=window, preview=png.read_bytes())

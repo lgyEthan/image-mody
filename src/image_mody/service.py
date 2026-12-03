@@ -66,7 +66,7 @@ def require_target(result: Encoded) -> None:
     if not result.target_met:
         raise CompressionError(
             tr(
-                "목표 용량 초과: 최소 픽셀까지 축소한 결과가 {0}입니다. 파일 구조·색상 프로파일 또는 PDF 보존 요소가 상한보다 큽니다. 용량 상한을 늘려주세요. 파일은 저장하지 않았습니다.",
+                "목표 용량 초과: 최소 픽셀까지 축소한 결과가 {0}입니다. 파일 구조·색상 프로파일 또는 PDF 보존 요소가 상한보다 큽니다. 용량 상한을 늘리거나 DPI 지정을 사용하세요. 파일은 저장하지 않았습니다.",
                 human_bytes(result.size_bytes),
             )
         )
@@ -90,6 +90,7 @@ def print_input(asset, result):
 
 def measure(asset: Asset, settings: Settings, cancel: Event | None = None) -> Encoded:
     if asset.print_layout:
+        validate_workflow(asset, settings)
         result = render_print(asset, asset.print_layout, cancel)
         if result.extension.lower() == ".pdf":
             return compress_pdf(result.data, settings, cancel)
@@ -105,13 +106,33 @@ def measure(asset: Asset, settings: Settings, cancel: Event | None = None) -> En
 def compression_extension(asset, settings):
     if asset.is_pdf or (asset.print_layout and asset.print_layout.output == "pdf"):
         return ".pdf"
-    if (
-        asset.print_layout
-        and asset.print_layout.output == "tiff"
-        and settings.output_format == "auto"
-    ):
-        return ".tif"
+    if asset.print_layout and asset.print_layout.output == "tiff":
+        return EXTENSIONS[select_format(replace(asset, format="TIFF"), settings)]
     return EXTENSIONS[select_format(asset, settings)]
+
+
+def _cmyk_layout(asset):
+    layout = asset.print_layout
+    return bool(layout and layout.colors and layout.colors.target == "cmyk")
+
+
+def validate_workflow(asset, settings):
+    if not _cmyk_layout(asset):
+        return
+    if settings.rasterize_pdf and asset.print_layout.output == "pdf":
+        raise CompressionError(
+            tr("CMYK를 유지하려면 압축에서 ‘PDF · 문서 구조 유지’를 선택하세요.")
+        )
+    if asset.print_layout.output == "tiff" and settings.output_format not in {"auto", "tiff"}:
+        raise CompressionError(tr("CMYK를 유지하려면 출력 형식에서 자동 또는 TIFF를 선택하세요."))
+
+
+def working_extension(asset):
+    if asset.compression:
+        return compression_extension(asset, asset.compression)
+    if asset.print_layout:
+        return asset.print_layout.extension(asset.path)
+    return compression_extension(asset, Settings(mode="original"))
 
 
 def measure_merged(assets, settings, cancel=None, progress=None):
@@ -119,7 +140,13 @@ def measure_merged(assets, settings, cancel=None, progress=None):
         fixed_sizes = set()
         prepared = []
         for asset in assets:
-            if asset.print_layout:
+            validate_workflow(asset, settings)
+            if asset.compression:
+                result = measure(asset, asset.compression, cancel)
+                require_target(result)
+                asset = stack.enter_context(print_input(asset, result))
+                fixed_sizes.add(asset.path)
+            elif asset.print_layout:
                 result = render_print(asset, asset.print_layout, cancel)
                 asset = stack.enter_context(print_input(asset, result))
                 fixed_sizes.add(asset.path)
@@ -166,6 +193,20 @@ def save_asset(
     if on_saved:
         on_saved(saved)
     return results
+
+
+def save_working(asset, folder, cancel=None, on_saved=None, cached=None, *,
+                 destination=None, stem=None):
+    if asset.print_layout and not asset.compression:
+        result = save_print_layout(asset, asset.print_layout, folder, cancel, destination, stem)
+        if on_saved:
+            on_saved(result)
+    else:
+        save_asset(
+            replace(asset, compression=None),
+            asset.compression or Settings(mode="original"),
+            folder, cancel, on_saved, cached, destination=destination, stem=stem,
+        )
 
 
 def save_merged(
@@ -227,12 +268,13 @@ def render_print(asset, layout: PrintLayout, cancel=None) -> Encoded:
     return Encoded(data, layout.extension(asset.path))
 
 
-def save_print_layout(asset, layout, folder, cancel=None, destination=None) -> SavedResult:
+def save_print_layout(asset, layout, folder, cancel=None, destination=None, stem=None) -> SavedResult:
     if destination is not None:
         check_destination(destination, [asset])
     result = render_print(asset, layout, cancel)
     path = atomic_output(
-        folder, f"{asset.path.stem}_print", result.extension, result.data, destination=destination
+        folder, stem or f"{asset.path.stem}_print", result.extension, result.data,
+        destination=destination
     )
     return SavedResult(asset.path, path, asset.size_bytes, result.size_bytes, None)
 

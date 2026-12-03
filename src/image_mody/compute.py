@@ -19,7 +19,10 @@ def run_job(
     print_only=False,
     destination=None,
     stems=None,
+    workflow=False,
 ):
+    from dataclasses import replace
+
     from .imaging import preview_encoded, preview_source, sample_estimate
     from .models import Cancelled, TrialCache, check_cancel, source_fingerprints
     from .service import (
@@ -29,6 +32,7 @@ def run_job(
         save_asset,
         save_merged,
         save_print_layout,
+        save_working,
     )
 
     try:
@@ -65,6 +69,8 @@ def run_job(
         elif kind == "sample":
             connection.send(("sample", *sample_estimate(assets[0], settings, sample, cancel)))
         elif kind in {"estimate", "estimate_merge"}:
+            if kind == "estimate":
+                assets = [replace(assets[0], compression=None)]
             fingerprints = source_fingerprints(assets)
             result = (
                 measure_merged(assets, settings, cancel)
@@ -116,7 +122,12 @@ def run_job(
                         check_cancel(cancel)
                         progress(index, len(assets), asset.path.name)
                         try:
-                            if print_only:
+                            if workflow:
+                                save_working(
+                                    asset, folder, cancel, saved, cached,
+                                    destination=destination, stem=stems[index] if stems else None,
+                                )
+                            elif print_only:
                                 saved(
                                     save_print_layout(
                                         asset, asset.print_layout, folder, cancel, destination
