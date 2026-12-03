@@ -55,7 +55,7 @@ xcrun notarytool store-credentials image-mody
 
 ```bash
 # 실제 빌드에서 생성된 -signed.zip 경로를 지정합니다.
-xcrun notarytool submit dist/Image-Mody-v1.0.2-macOS-arm64-signed.zip \
+xcrun notarytool submit dist/Image-Mody-v1.0.3-macOS-arm64-signed.zip \
   --keychain-profile image-mody --wait
 ```
 
@@ -81,10 +81,10 @@ spctl --assess --type execute --verbose=4 'dist/Image Mody.app'
 
 ```bash
 ditto -c -k --sequesterRsrc --keepParent 'dist/Image Mody.app' \
-  dist/Image-Mody-v1.0.2-macOS-arm64-notarized.zip
+  dist/Image-Mody-v1.0.3-macOS-arm64-notarized.zip
 cd dist
-shasum -a 256 Image-Mody-v1.0.2-macOS-arm64-notarized.zip \
-  > Image-Mody-v1.0.2-macOS-arm64-notarized.zip.sha256
+shasum -a 256 Image-Mody-v1.0.3-macOS-arm64-notarized.zip \
+  > Image-Mody-v1.0.3-macOS-arm64-notarized.zip.sha256
 ```
 
 생성한 ZIP을 새 폴더에 풀고 티켓·서명·Gatekeeper 검사를 다시 수행합니다. 압축을 푼 앱의 `"Contents/MacOS/Image Mody" --self-test report.txt`을 실행해 네이티브 코덱과 GUI도 검사합니다. 개인 경로가 없는 SHA-256 체크섬을 ZIP과 함께 배포합니다. 검증 보고서는 로컬에 보관합니다.
@@ -98,12 +98,12 @@ Intel 빌드에도 별도로 서명·공증·티켓 검증을 적용합니다. �
 ```bash
 python scripts/package_macos_dmg.py \
   --app 'dist/Image Mody.app' \
-  --output dist/Image-Mody-v1.0.2-macOS-arm64.dmg \
+  --output dist/Image-Mody-v1.0.3-macOS-arm64.dmg \
   --identity 'Developer ID Application: YOUR NAME (TEAMID)' \
   --notary-profile image-mody
 
 spctl --assess --type open --context context:primary-signature \
-  --verbose=2 dist/Image-Mody-v1.0.2-macOS-arm64.dmg
+  --verbose=2 dist/Image-Mody-v1.0.3-macOS-arm64.dmg
 ```
 
 DMG를 열어 앱과 개인 계정 설치를 확인합니다. Intel DMG에도 같은 검증을 적용합니다.
