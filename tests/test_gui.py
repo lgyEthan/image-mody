@@ -49,10 +49,12 @@ def test_gui_estimate_latest_settings_and_export(png, tmp_path, app, monkeypatch
         cached_bytes = window.trial_cache.path.read_bytes()
         output = tmp_path / "exports"
         output.mkdir()
-        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(output))
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *_: (str(output / "Custom name.jpg"), "")
+        )
         window._export()
         spin(app, lambda: window.exporter is None)
-        assert list((tmp_path / "exports").glob("*.jpg"))[0].read_bytes() == cached_bytes
+        assert (output / "Custom name.jpg").read_bytes() == cached_bytes
         assert not list((tmp_path / "exports").glob("*.json"))
         assert "1개 저장" in window.status.text()
     finally:
@@ -606,7 +608,9 @@ def test_size_mode_hides_dpi_and_exports_under_cap_with_publication_preset(
         assert window.settings().target_dpi == 300
         output = tmp_path / "size-output"
         output.mkdir()
-        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(output))
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *_: (str(output / "Sized.jpg"), "")
+        )
         window._export()
         spin(app, lambda: window.exporter is None)
         outputs = list((tmp_path / "size-output").glob("*.jpg"))
@@ -671,7 +675,9 @@ def test_crashed_export_reports_failure_and_restores_controls(png, tmp_path, app
     window = MainWindow()
     try:
         window._asset_loaded(probe(png))
-        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(tmp_path))
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *_: (str(tmp_path / "failed.png"), "")
+        )
         window._export()
         spin(app, lambda: window.exporter is None)
         assert "저장 실패" in window.status.text()
@@ -876,13 +882,13 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         window._start_estimate()
         spin(app, lambda: window.estimator is None)
         assert window.trial_cache
-        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: "")
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: ("", ""))
         window.export_button.click()
         assert window.exporter is None and not list(tmp_path.glob("*.pdf"))
-        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(tmp_path))
+        compressed = tmp_path / "A0 compressed.pdf"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(compressed), ""))
         window.export_button.click()
         spin(app, lambda: window.exporter is None)
-        compressed = tmp_path / f"{png.stem}_small.pdf"
         assert compressed.read_bytes() == window.trial_cache.path.read_bytes()
 
         window.navigation[1].click()

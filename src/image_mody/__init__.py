@@ -1,3 +1,3 @@
 """Image Mody: local, resolution-aware image and PDF compression."""
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"

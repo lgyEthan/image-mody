@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
-from .imaging import compress_image, probe
+from .imaging import EXTENSIONS, compress_image, probe, select_format
 from .models import (
     Asset,
     CompressionError,
@@ -99,6 +99,18 @@ def measure(asset: Asset, settings: Settings, cancel: Event | None = None) -> En
     )
 
 
+def compression_extension(asset, settings):
+    if asset.is_pdf or (asset.print_layout and asset.print_layout.output == "pdf"):
+        return ".pdf"
+    if (
+        asset.print_layout
+        and asset.print_layout.output == "tiff"
+        and settings.output_format == "auto"
+    ):
+        return ".tif"
+    return EXTENSIONS[select_format(asset, settings)]
+
+
 def measure_merged(assets, settings, cancel=None, progress=None):
     with ExitStack() as stack:
         fixed_sizes = set()
@@ -119,6 +131,9 @@ def save_asset(
     cancel: Event | None = None,
     on_saved=None,
     cached: TrialCache | None = None,
+    *,
+    destination: Path | None = None,
+    stem: str | None = None,
 ) -> list[SavedResult]:
     results = []
     cached_result = cached.read([asset], settings, False) if cached else None
@@ -126,7 +141,19 @@ def save_asset(
     result = cached_result or measure(asset, settings, cancel)
     require_target(result)
     check_cancel(cancel)
-    path = atomic_output(folder, f"{asset.path.stem}_small", result.extension, result.data)
+    if destination is not None:
+        check_destination(destination, [asset])
+        if destination.suffix.lower() != result.extension.lower():
+            raise CompressionError(f"출력 형식은 {result.extension}입니다. 저장 이름을 확인하세요.")
+    if stem is not None and (stem in {"", ".", ".."} or "/" in stem or "\\" in stem):
+        raise CompressionError("저장 이름에는 폴더 경로를 넣을 수 없습니다.")
+    path = atomic_output(
+        folder,
+        stem if stem is not None else f"{asset.path.stem}_small",
+        result.extension,
+        result.data,
+        destination=destination,
+    )
     saved = SavedResult(
         asset.path, path, asset.size_bytes, result.size_bytes, result.dpi_x, result.warnings
     )

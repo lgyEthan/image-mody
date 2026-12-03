@@ -4,6 +4,7 @@ import io
 import math
 import zlib
 from collections import OrderedDict
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Event, RLock
@@ -71,6 +72,17 @@ class Placement:
     height_in: float
 
 
+@dataclass(frozen=True)
+class RasterInfo:
+    page: int
+    object_name: str
+    width: int
+    height: int
+    dpi_x: float
+    dpi_y: float
+    has_mask: bool = False
+
+
 def _protect_images(obj, protected: set, visited: set, depth: int = 0) -> None:
     if depth > 50 or not isinstance(obj, (Dictionary, pikepdf.Stream, Array)):
         return
@@ -91,12 +103,23 @@ def _protect_images(obj, protected: set, visited: set, depth: int = 0) -> None:
             _protect_images(value, protected, visited, depth + 1)
 
 
-def placements(pdf: Pdf, cancel: Event | None = None) -> tuple[dict, list[str], set]:
+def placements(
+    pdf: Pdf, cancel: Event | None = None, *, report=None
+) -> tuple[dict, list[str], set]:
     found: dict[tuple[int, int], Placement] = {}
     notes: list[str] = []
     protected: set[tuple[int, int]] = set()
 
-    def walk(stream, resources, initial: Matrix, ancestors: frozenset, depth: int = 0):
+    def dimensions(ctm):
+        return math.hypot(ctm[0], ctm[1]) / 72, math.hypot(ctm[2], ctm[3]) / 72
+
+    def record(page, name, width, height, ctm, mask=False):
+        if report is not None:
+            w, h = dimensions(ctm)
+            if all(math.isfinite(v) and v > 0 for v in (w, h)):
+                report.append(RasterInfo(page, name, width, height, width / w, height / h, mask))
+
+    def walk(stream, resources, initial: Matrix, ancestors: frozenset, page_number, depth: int = 0):
         check_cancel(cancel)
         if depth > 30:
             raise CompressionError("PDF Form 구조가 너무 깊어 이미지 변경을 생략합니다.")
@@ -105,6 +128,9 @@ def placements(pdf: Pdf, cancel: Event | None = None) -> tuple[dict, list[str], 
             check_cancel(cancel)
             if isinstance(instruction, pikepdf.ContentStreamInlineImage):
                 notes.append("인라인 이미지는 원본을 보존했습니다.")
+                if report is not None:
+                    image = instruction.iimage
+                    record(page_number, "인라인", image.width, image.height, ctm, image.image_mask)
                 continue
             operands, operator = instruction
             op = str(operator)
@@ -123,10 +149,18 @@ def placements(pdf: Pdf, cancel: Event | None = None) -> tuple[dict, list[str], 
                     raise CompressionError("PDF 이미지 리소스 참조를 해석할 수 없습니다.")
                 key = obj.objgen
                 if obj.get("/Subtype") == Name.Image:
-                    w, h = math.hypot(ctm[0], ctm[1]) / 72, math.hypot(ctm[2], ctm[3]) / 72
+                    w, h = dimensions(ctm)
                     if not all(math.isfinite(v) and v > 0 for v in (w, h)):
                         protected.add(key)
                         continue
+                    record(
+                        page_number,
+                        f"{key[0]} {key[1]}",
+                        int(obj.Width),
+                        int(obj.Height),
+                        ctm,
+                        any(k in obj for k in ("/SMask", "/Mask")) or bool(obj.get("/ImageMask")),
+                    )
                     if key in found:
                         found[key].width_in = max(found[key].width_in, w)
                         found[key].height_in = max(found[key].height_in, h)
@@ -142,15 +176,29 @@ def placements(pdf: Pdf, cancel: Event | None = None) -> tuple[dict, list[str], 
                     for scope in (form_resources.get("/Pattern"), form_resources.get("/Font")):
                         _protect_images(scope, protected, set())
                     matrix = tuple(map(float, obj.get("/Matrix", IDENTITY)))
-                    walk(obj, form_resources, multiply(ctm, matrix), ancestors | {key}, depth + 1)
+                    walk(
+                        obj,
+                        form_resources,
+                        multiply(ctm, matrix),
+                        ancestors | {key},
+                        page_number,
+                        depth + 1,
+                    )
 
-    for page in pdf.pages:
+    for page_number, page in enumerate(pdf.pages, 1):
         resources = page.obj.get("/Resources", Dictionary())
         unit = float(page.obj.get("/UserUnit", 1))
         for scope in (resources.get("/Pattern"), resources.get("/Font"), page.obj.get("/Annots")):
             _protect_images(scope, protected, set())
-        walk(page, resources, (unit, 0, 0, unit, 0, 0), frozenset())
+        walk(page, resources, (unit, 0, 0, unit, 0, 0), frozenset(), page_number)
     return found, list(dict.fromkeys(notes)), protected
+
+
+def raster_report(source, cancel=None):
+    rows = []
+    with open_pdf(source) as pdf:
+        _, notes, _ = placements(pdf, cancel, report=rows)
+    return rows, notes
 
 
 def _save(pdf: Pdf, *, recompress: bool = True, strip_metadata: bool = False) -> bytes:
@@ -191,9 +239,22 @@ def _without_document_metadata(data: bytes, cancel) -> bytes:
         return _save(pdf, recompress=False, strip_metadata=True)
 
 
-def _eligible(obj: pikepdf.Object) -> bool:
-    if any(key in obj for key in ("/SMask", "/Mask", "/Decode", "/Alternates", "/OPI")):
+def _eligible(obj: pikepdf.Object, *, allow_soft_mask=False) -> bool:
+    if any(key in obj for key in ("/Mask", "/Decode", "/Alternates", "/OPI")):
         return False
+    if "/SMask" in obj:
+        # Re-encode only the color plane and keep the alpha stream and pixel grid intact.
+        # Matte compensation, mixed grids and unusual masks need the original encoding.
+        mask = obj["/SMask"]
+        if (
+            not allow_soft_mask
+            or not isinstance(mask, pikepdf.Stream)
+            or mask.get("/ColorSpace") != Name.DeviceGray
+            or mask.get("/BitsPerComponent") != 8
+            or (mask.get("/Width"), mask.get("/Height")) != (obj.Width, obj.Height)
+            or any(key in mask for key in ("/Matte", "/Decode", "/Mask", "/SMask", "/ImageMask"))
+        ):
+            return False
     if obj.get("/ImageMask", False) or obj.get("/SMaskInData", 0):
         return False
     if int(obj.get("/BitsPerComponent", 0)) != 8:
@@ -271,6 +332,10 @@ class PDFWorkspace:
                 raise ValueError("PDF 이미지가 안전한 디코딩 크기를 초과합니다.")
             im = PdfImage(obj).as_pil_image()
             im.load()
+            if "/SMask" in obj and im.mode in {"RGBA", "LA"}:
+                colors = im.convert("RGB" if im.mode == "RGBA" else "L")
+                im.close()
+                im = colors
             if im.mode not in {"RGB", "L"}:
                 im.close()
                 raise ValueError("지원하지 않는 PDF 색상 모델")
@@ -309,13 +374,14 @@ def _pdf_candidate(
             )
     with open_pdf(source) as pdf:
         images, notes, protected = workspace.images, list(workspace.notes), workspace.protected
-        changed, skipped, dpi_values = 0, 0, []
+        changed, skipped, masked, dpi_values = 0, 0, 0, []
         for key, entry in images.items():
             check_cancel(cancel)
             obj = pdf.get_object(key)
             width, height = int(obj.Width), int(obj.Height)
             if not lossless_only:
-                if key in protected or not _eligible(obj):
+                may_keep_alpha = settings.content == "photo"
+                if key in protected or not _eligible(obj, allow_soft_mask=may_keep_alpha):
                     skipped += 1
                 else:
                     # The PDF maps the image to a unit square, so axes can be
@@ -325,7 +391,7 @@ def _pdf_candidate(
                             max(1, min(width, math.ceil(dpi_limit * entry.width_in - 1e-7))),
                             max(1, min(height, math.ceil(dpi_limit * entry.height_in - 1e-7))),
                         )
-                        if dpi_limit
+                        if dpi_limit and "/SMask" not in obj
                         else (width, height)
                     )
                     resized = None
@@ -357,6 +423,7 @@ def _pdf_candidate(
                             obj.BitsPerComponent = 8
                             width, height = size
                             changed += 1
+                            masked += int("/SMask" in obj)
                     except (pikepdf.PdfError, NotImplementedError, ValueError, OSError) as exc:
                         skipped += 1
                         notes.append(f"일부 PDF 이미지를 보존했습니다: {exc}")
@@ -384,6 +451,8 @@ def _pdf_candidate(
                 "일부 이미지가 300 DPI 미만입니다. 원본에 이미 저해상도 이미지가 포함됐을 수 있습니다."
             )
         detail = f"{len(pdf.pages)}쪽 · 이미지 {changed}개 최적화 · 텍스트/벡터 유지"
+        if masked:
+            detail += f" · 투명도 마스크 {masked}개 유지"
         if low is not None:
             detail += f" · 이미지 {low:.0f}–{high:.0f} DPI"
         else:
@@ -403,6 +472,8 @@ def _pdf_candidate(
 def compress_pdf(source: Path | bytes, settings: Settings, cancel: Event | None = None) -> Encoded:
     settings.validate()
     data = source if isinstance(source, bytes) else source.read_bytes()
+    if settings.rasterize_pdf:
+        return rasterize_pdf(data, settings, cancel)
     if settings.strip_metadata:
         data = _without_document_metadata(data, cancel)
     if settings.mode != "size":
@@ -455,6 +526,78 @@ def compress_pdf(source: Path | bytes, settings: Settings, cancel: Event | None 
             )
         best.details += f" · 상한의 {best.size_bytes / settings.max_bytes:.1%} 사용"
         return best
+
+
+def rasterize_pdf(data: bytes, settings: Settings, cancel=None) -> Encoded:
+    """Render the visible page, including its rotation and user unit, into one RGB image."""
+    from .imaging import encode_pixels
+    from .print_color import SRGB
+
+    dpi = settings.target_dpi
+    with open_pdf(data) as original:
+        _check_signatures(original)
+        sizes = [PageGeometry.read(page.obj).points for page in original.pages]
+    if not sizes:
+        raise CompressionError("페이지가 없는 PDF입니다.")
+    expected = [tuple(max(1, math.ceil(v * dpi / 72 - 1e-9)) for v in size) for size in sizes]
+    if any(w * h > 205_000_000 or max(w, h) > 30_000 for w, h in expected):
+        raise CompressionError("페이지 이미지가 너무 큽니다. DPI를 낮춰 주세요.")
+    with PDFIUM_LOCK, pypdfium2.PdfDocument(data) as rendered, Pdf.new() as output:
+        rendered.init_forms()
+        profile = output.make_stream(SRGB)
+        profile.N = 3
+        for index, ((width_pt, height_pt), (w, h)) in enumerate(zip(sizes, expected, strict=True)):
+            check_cancel(cancel)
+            page = rendered[index]
+            try:
+                scale = min(w / page.get_width(), h / page.get_height())
+                bitmap = page.render(scale=scale, rev_byteorder=True, draw_annots=True)
+                try:
+                    with bitmap.to_pil() as shown:
+                        if any(
+                            abs(got - want) > 1
+                            for got, want in zip(shown.size, (w, h), strict=True)
+                        ):
+                            raise CompressionError(
+                                "PDF 렌더러에서 원본 용지 비율을 확인할 수 없습니다."
+                            )
+                        with (
+                            shown.resize((w, h), Image.Resampling.LANCZOS)
+                            if shown.size != (w, h)
+                            else nullcontext(shown) as image
+                        ):
+                            if settings.content == "artwork":
+                                pixels, codec = zlib.compress(image.tobytes(), 6), Name.FlateDecode
+                            else:
+                                pixels = encode_pixels(
+                                    image, "jpeg", settings.quality, (dpi, dpi), settings
+                                )
+                                codec = Name.DCTDecode
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
+            check_cancel(cancel)
+            sheet = output.add_blank_page(page_size=(width_pt, height_pt))
+            image_ref = output.make_stream(pixels)
+            image_ref.Type, image_ref.Subtype = Name.XObject, Name.Image
+            image_ref.Width, image_ref.Height, image_ref.BitsPerComponent = w, h, 8
+            image_ref.ColorSpace, image_ref.Filter = Array([Name.ICCBased, profile]), codec
+            sheet.Resources = Dictionary(XObject=Dictionary(Im0=image_ref))
+            sheet.Contents = output.make_stream(
+                f"q {width_pt:.12f} 0 0 {height_pt:.12f} 0 0 cm /Im0 Do Q\n".encode()
+            )
+        result = _save(output, recompress=False, strip_metadata=True)
+    return Encoded(
+        result,
+        ".pdf",
+        *expected[0],
+        dpi,
+        dpi,
+        pages=len(sizes),
+        details=f"{len(sizes)}쪽 · 페이지당 이미지 1개 · {dpi:g} DPI로 렌더링",
+        warnings=["텍스트·링크·양식과 편집 구조가 없는 sRGB 이미지 사본입니다."],
+    )
 
 
 def _append_raster_page(pdf: Pdf, im: Image.Image, inches: tuple[float, float]) -> bool:

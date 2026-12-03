@@ -21,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", "-o", type=Path, default=Path("compressed"))
     parser.add_argument("--mode", choices=["dpi", "size", "original"], default="dpi")
     parser.add_argument("--dpi", type=float, default=300)
+    parser.add_argument(
+        "--rasterize-pdf", action="store_true", help="PDF 각 쪽을 지정 DPI의 sRGB 이미지로 저장"
+    )
     parser.add_argument("--max-mib", type=float, default=2)
     parser.add_argument("--quality", type=int, default=92)
     parser.add_argument("--min-quality", type=int, default=82)
@@ -53,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         print_width_mm=args.print_width_mm,
         jpeg_engine=args.jpeg_engine,
         strip_metadata=args.strip_metadata,
+        rasterize_pdf=args.rasterize_pdf,
     )
     results, errors, assets = [], [], []
     try:

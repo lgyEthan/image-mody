@@ -85,6 +85,8 @@ class PrintDialog(QDialog):
         left.addLayout(under)
         self.dimensions = caption("")
         under.addWidget(self.dimensions, 1)
+        self.edge_detail = caption("")
+        left.addWidget(self.edge_detail)
         self.page = SettingSpinBox()
         self.page.setRange(1, asset.frames)
         self.page.setSuffix(f" / {asset.frames}쪽")
@@ -379,16 +381,20 @@ class PrintDialog(QDialog):
                 )
             )
             detail = f"{px * 25.4 / w:.1f} × {py * 25.4 / h:.1f} PPI"
-        cropped = (
-            x < -0.0001
-            or y < -0.0001
-            or x + w > paper.width_mm + 0.0001
-            or y + h > paper.height_mm + 0.0001
-        )
         self.dimensions.setText(
             f"용지 {size_label((paper.width_mm, paper.height_mm))}  ·  {detail}"
-            + ("  ·  일부 잘림" if cropped else "")
         )
+        edges = []
+        for side, delta in zip(
+            ("왼쪽", "오른쪽", "위", "아래"), paper.edges(*self.canvas.source), strict=True
+        ):
+            if abs(delta) < 0.000001:
+                status = "맞음"
+            else:
+                distance = f"{abs(delta):.3f} mm" if abs(delta) >= 0.001 else "0.001 mm 미만"
+                status = f"{'여백' if delta > 0 else '잘림'} {distance}"
+            edges.append(f"{side} {status}")
+        self.edge_detail.setText("  ·  ".join(edges))
 
     def _select_page(self, number):
         self.page_index = number - 1

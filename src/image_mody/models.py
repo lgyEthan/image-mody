@@ -39,10 +39,13 @@ class Settings:
     print_width_mm: float | None = None
     jpeg_engine: str = "jpegli"
     strip_metadata: bool = False
+    rasterize_pdf: bool = False
 
     def validate(self) -> None:
         if self.mode not in {"dpi", "size", "original"}:
             raise CompressionError("올바른 크기 조절 모드를 선택하세요.")
+        if self.rasterize_pdf and self.mode != "dpi":
+            raise CompressionError("페이지 이미지 변환에서는 고정 DPI를 선택하세요.")
         if self.output_format not in {"auto", "jpeg", "png", "webp", "avif", "tiff"}:
             raise CompressionError("지원하지 않는 출력 형식입니다.")
         if self.content not in {"photo", "artwork"}:

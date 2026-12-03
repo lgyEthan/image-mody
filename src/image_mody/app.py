@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -49,7 +50,7 @@ from .controls import SettingComboBox, SettingDoubleSpinBox, SettingSpinBox
 from .file_table import FileTable
 from .imaging import INPUT_EXTENSIONS, quick_estimate
 from .models import Asset, CompressionError, Settings, human_bytes
-from .service import check_destination
+from .service import check_destination, compression_extension
 from .theme import configure_theme
 from .workers import Estimator, Exporter, Loader, Previewer, SampleEstimator
 
@@ -139,6 +140,7 @@ class MainWindow(QMainWindow):
         self.loaders: list[Loader] = []
         self.previewer: Previewer | None = None
         self.preview_cache: OrderedDict[Asset, bytes] = OrderedDict()
+        self.pdf_reports = {}
         self.preview_asset: Asset | None = None
         self.estimator: Estimator | None = None
         self.exporter: Exporter | None = None
@@ -227,6 +229,13 @@ class MainWindow(QMainWindow):
         controls.addLayout(self.target_form)
         self.mode_help = label("", "caption", True)
         controls.addWidget(self.mode_help)
+        self.pdf_style = SettingComboBox()
+        self.pdf_style.addItem("PDF · 문서 구조 유지", False)
+        self.pdf_style.addItem("PDF · 페이지를 이미지로", True)
+        self.pdf_style.setToolTip(
+            "페이지 이미지 방식은 텍스트·링크·양식을 화면에 보이는 sRGB 이미지로 변환합니다."
+        )
+        controls.addWidget(self.pdf_style)
         controls.addSpacing(14)
         controls.addWidget(label("품질", "section"))
         self.format = SettingComboBox()
@@ -411,6 +420,9 @@ class MainWindow(QMainWindow):
         metrics.addStretch()
         metrics.addWidget(self.metric_label)
         metrics.addSpacing(8)
+        self.pdf_info = QPushButton("이미지 DPI…")
+        self.pdf_info.setToolTip("PDF에 배치된 이미지의 페이지, 픽셀 크기와 유효 DPI를 표시합니다.")
+        metrics.addWidget(self.pdf_info)
         self.print_button = QPushButton("배치 설정…")
         self.print_button.setToolTip("선택한 파일의 인쇄 크기와 배치를 설정합니다.")
         self.print_button.setEnabled(False)
@@ -500,6 +512,10 @@ class MainWindow(QMainWindow):
         licenses = QAction("오픈소스 라이선스…", self)
         licenses.triggered.connect(self._show_licenses)
         help_menu.addAction(licenses)
+        if sys.platform == "darwin" and getattr(sys, "frozen", False):
+            installer = QAction("내 계정에 설치…", self)
+            installer.triggered.connect(self._install_for_user)
+            help_menu.addAction(installer)
         self.add_files.clicked.connect(self._pick_files)
         self.add_folder.clicked.connect(self._pick_input_folder)
         self.open_folder.clicked.connect(self._open_output)
@@ -510,7 +526,7 @@ class MainWindow(QMainWindow):
         self.show_log.clicked.connect(lambda: self.log.setVisible(not self.log.isVisible()))
         self.preset.currentIndexChanged.connect(self._preset_changed)
         self.table.itemSelectionChanged.connect(self._settings_changed)
-        for widget in (self.operation, self.mode, self.format, self.jpeg_engine):
+        for widget in (self.operation, self.mode, self.format, self.jpeg_engine, self.pdf_style):
             widget.currentIndexChanged.connect(self._settings_changed)
         for widget in (
             self.dpi,
@@ -526,6 +542,7 @@ class MainWindow(QMainWindow):
         self.export_button.clicked.connect(self._export)
         self.cancel_button.clicked.connect(self._cancel_export)
         self.measure_button.clicked.connect(self._start_estimate)
+        self.pdf_info.clicked.connect(self._show_pdf_dpi)
         self.edit_button.clicked.connect(self._open_editor)
         self.print_button.clicked.connect(self._open_print)
         self.remove_print.clicked.connect(
@@ -538,6 +555,28 @@ class MainWindow(QMainWindow):
                 else self._open_editor()
             )
         )
+
+    def _install_for_user(self):
+        from subprocess import SubprocessError
+
+        from .install_mac import install_for_user, running_bundle
+
+        if (
+            QMessageBox.question(
+                self,
+                "내 계정에 설치",
+                "Image Mody를 이 계정의 응용 프로그램 폴더에 설치할까요?",
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        try:
+            path = install_for_user(running_bundle())
+        except (OSError, ValueError, KeyError, SubprocessError) as exc:
+            QMessageBox.warning(self, "설치 실패", str(exc))
+            return
+        self.status.setText("내 계정의 응용 프로그램 폴더에 설치했습니다.")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
     def _show_licenses(self):
         root = (
@@ -595,6 +634,9 @@ class MainWindow(QMainWindow):
             print_width_mm=self.print_width.value() or None,
             jpeg_engine=self.jpeg_engine.currentData(),
             strip_metadata=self.strip_metadata.isChecked(),
+            rasterize_pdf=bool(self.pdf_style.currentData())
+            and self.mode.currentData() == "dpi"
+            and self.operation.currentIndex() == 0,
         )
         settings.validate()
         return settings
@@ -633,6 +675,11 @@ class MainWindow(QMainWindow):
         self.compression_panel.setVisible(not printing)
         self.format.setEnabled(not merge)
         is_size = self.mode.currentData() == "size"
+        self.pdf_style.setVisible(
+            operation == 0
+            and not is_size
+            and any(self._is_pdf_output(item) for item in self.assets)
+        )
         self.target_form.setRowVisible(self.dpi, not is_size)
         self.target_form.setRowVisible(self.max_mib, is_size)
         self.advanced_form.setRowVisible(self.quality, not is_size and not self.artwork.isChecked())
@@ -654,6 +701,8 @@ class MainWindow(QMainWindow):
                 self.table.item(row, 5).setText("대기")
         asset = self.selected_asset()
         layout = asset.print_layout if asset else None
+        self.pdf_info.setVisible(bool(asset and self._is_pdf_output(asset)))
+        self.pdf_info.setEnabled(asset in self.pdf_reports)
         self.export_button.setEnabled(self._can_export())
         self.print_button.setVisible(printing)
         self.measure_button.setVisible(not printing)
@@ -714,6 +763,14 @@ class MainWindow(QMainWindow):
                 )
                 self.estimate_title.setText("최종 PDF 전체 예상")
                 note = "‘결과 확인’으로 전체 PDF의 용량과 DPI를 확인합니다."
+            elif self._is_pdf_output(asset):
+                self.metric_label.setText(self._pdf_dpi_label(asset))
+                self.estimate_title.setText("현재 이미지 DPI")
+                note = (
+                    f"페이지 전체를 {settings.target_dpi:g} DPI sRGB 이미지로 변환 · 텍스트·링크 편집 지원 안 함"
+                    if settings.rasterize_pdf
+                    else "‘결과 확인’으로 실제 압축 용량을 측정합니다. 벡터와 텍스트는 DPI가 없습니다."
+                )
             elif layout:
                 self.metric_label.setText(self._paper_label(layout))
                 self.estimate_title.setText("인쇄 배치에 압축 적용")
@@ -724,10 +781,10 @@ class MainWindow(QMainWindow):
                 self.estimate_title.setText("선택 파일 예상")
                 note += f" · {human_bytes(size)}"
             self.estimate_detail.setText(note)
-            if layout:
+            if self._is_pdf_output(asset):
+                reference = f"입력 {human_bytes(asset.size_bytes)}"
+            elif layout:
                 reference = "지정한 인쇄 크기를 유지합니다."
-            elif asset.is_pdf:
-                reference = "PDF 페이지에 실제 배치된 이미지의 DPI를 측정합니다."
             elif settings.print_width_mm:
                 reference = f"인쇄 너비 {settings.print_width_mm:g} mm 기준"
             elif asset.dpi_x:
@@ -751,6 +808,75 @@ class MainWindow(QMainWindow):
             self.debounce.start()
         except CompressionError as exc:
             self.estimate_detail.setText(str(exc))
+
+    @staticmethod
+    def _is_pdf_output(asset):
+        return asset.print_layout.output == "pdf" if asset.print_layout else asset.is_pdf
+
+    def _pdf_dpi_label(self, asset):
+        report = self.pdf_reports.get(asset)
+        if report is None:
+            return "DPI 분석 중"
+        rows, notes = report
+        if not rows:
+            return "분석 제한" if notes else "배치 이미지 없음"
+        low = min(min(row.dpi_x, row.dpi_y) for row in rows)
+        high = max(max(row.dpi_x, row.dpi_y) for row in rows)
+        return f"{low:.0f} DPI" if round(low) == round(high) else f"{low:.0f}–{high:.0f} DPI"
+
+    def _pdf_dpi_ready(self, asset, rows, notes):
+        if asset not in self.assets or self.closing:
+            return
+        self.pdf_reports[asset] = rows, notes
+        cell = self.table.item(self.assets.index(asset), 3)
+        cell.setText(self._pdf_dpi_label(asset).replace(" DPI", ""))
+        if self.selected_asset() == asset:
+            self.pdf_info.setEnabled(True)
+            if self.operation.currentIndex() == 0 and self.measured_revision != self.revision:
+                self.metric_label.setText(self._pdf_dpi_label(asset))
+
+    def _show_pdf_dpi(self):
+        asset = self.selected_asset()
+        if asset not in self.pdf_reports:
+            return
+        rows, notes = self.pdf_reports[asset]
+        dialog = QDialog(self)
+        dialog.setWindowTitle("배치 이미지 DPI")
+        dialog.resize(640, 420)
+        panel = QVBoxLayout(dialog)
+        panel.addWidget(label(f"{asset.path.name} · 이미지 배치 {len(rows)}곳", "heading"))
+        panel.addWidget(
+            label(
+                "같은 이미지도 페이지에서 크기가 다르면 유효 DPI가 달라집니다. 벡터와 글자는 고정 DPI가 없습니다.",
+                "caption",
+                True,
+            )
+        )
+        table = FileTable(len(rows), 5)
+        table.setHorizontalHeaderLabels(
+            ["쪽", "객체 번호", "원본 픽셀", "가로 × 세로 DPI", "투명도"]
+        )
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        for index, row in enumerate(sorted(rows, key=lambda r: (r.page, min(r.dpi_x, r.dpi_y)))):
+            for col, value in enumerate(
+                (
+                    str(row.page),
+                    row.object_name,
+                    f"{row.width} × {row.height}",
+                    f"{row.dpi_x:.1f} × {row.dpi_y:.1f}",
+                    "마스크" if row.has_mask else "—",
+                )
+            ):
+                table.setItem(index, col, QTableWidgetItem(value))
+        panel.addWidget(table)
+        if notes:
+            panel.addWidget(label("\n".join(notes), "caption", True))
+        close = QPushButton("닫기")
+        close.clicked.connect(dialog.accept)
+        panel.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        dialog.exec()
+        dialog.deleteLater()
 
     @staticmethod
     def _paper_label(layout):
@@ -894,6 +1020,7 @@ class MainWindow(QMainWindow):
         self.assets[row] = changed
         self.trial_cache = None
         self.preview_cache.pop(asset, None)
+        self.pdf_reports.pop(asset, None)
         self.sample_cache.pop(asset, None)
         if not changed.is_pdf:
             self.table.item(row, 2).setText(" × ".join(str(v) for v in changed.pixel_size))
@@ -915,6 +1042,7 @@ class MainWindow(QMainWindow):
             return
         self.previewer = Previewer(asset, self)
         self.previewer.ready.connect(self._preview_ready)
+        self.previewer.pdf_dpi.connect(self._pdf_dpi_ready)
         self.previewer.failed.connect(self._preview_failed)
         self.previewer.finished.connect(self._preview_finished)
         self.previewer.start()
@@ -927,6 +1055,7 @@ class MainWindow(QMainWindow):
         while len(self.preview_cache) > 12:
             expired, _ = self.preview_cache.popitem(last=False)
             self.sample_cache.pop(expired, None)
+            self.pdf_reports.pop(expired, None)
         if self.selected_asset() == asset:
             self.before.set_image(data)
             self._start_sample()
@@ -1032,6 +1161,13 @@ class MainWindow(QMainWindow):
         self.estimate_title.setText("실제 계산 결과")
         self.after.set_image(compressed)
         dpi = f"{result.dpi_x:.0f} DPI" if result.dpi_x is not None else "벡터 / DPI 없음"
+        if (
+            result.extension == ".pdf"
+            and result.dpi_x is not None
+            and result.dpi_y is not None
+            and round(result.dpi_x) != round(result.dpi_y)
+        ):
+            dpi = f"{result.dpi_x:.0f}–{result.dpi_y:.0f} DPI"
         self.metric_label.setText(dpi)
         cap = " · 목표 용량 충족" if self.mode.currentData() == "size" and result.target_met else ""
         if not result.target_met:
@@ -1149,6 +1285,7 @@ class MainWindow(QMainWindow):
             self.total_bytes -= self.assets[row].size_bytes
             self.asset_paths.discard(self.assets[row].path)
             self.preview_cache.pop(self.assets[row], None)
+            self.pdf_reports.pop(self.assets[row], None)
             del self.assets[row]
             self.table.removeRow(row)
         self.table.blockSignals(False)
@@ -1162,6 +1299,7 @@ class MainWindow(QMainWindow):
         self.assets.clear()
         self.asset_paths.clear()
         self.preview_cache.clear()
+        self.pdf_reports.clear()
         self.sample_cache.clear()
         self.total_bytes = 0
         self.table.setRowCount(0)
@@ -1194,6 +1332,53 @@ class MainWindow(QMainWindow):
             return False
         return self.operation.currentIndex() != 2 or bool(self.selected_asset().print_layout)
 
+    def _batch_names(self, assets, settings):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("일괄 저장 이름")
+        dialog.resize(620, 360)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(label("저장할 이름을 바꾸려면 칸을 두 번 클릭하세요.", "caption"))
+        table = FileTable(len(assets), 3)
+        table.setHorizontalHeaderLabels(["원본", "저장 이름", "확장자"])
+        header = table.horizontalHeader()
+        for col in (0, 1):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        for row, asset in enumerate(assets):
+            for col, value in enumerate(
+                (
+                    asset.path.name,
+                    f"{asset.path.stem}_small",
+                    compression_extension(asset, settings),
+                )
+            ):
+                item = QTableWidgetItem(value)
+                if col != 1:
+                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                table.setItem(row, col, item)
+        layout.addWidget(table)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText("저장")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("취소")
+        layout.addWidget(buttons)
+        names = []
+
+        def accept():
+            stems = [table.item(row, 1).text().strip() for row in range(len(assets))]
+            if any(stem in {"", ".", ".."} or "/" in stem or "\\" in stem for stem in stems):
+                QMessageBox.warning(dialog, "저장 이름", "폴더 경로가 없는 파일 이름을 입력하세요.")
+                return
+            names.extend(stems)
+            dialog.accept()
+
+        buttons.accepted.connect(accept)
+        buttons.rejected.connect(dialog.reject)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        dialog.deleteLater()
+        return names if accepted else None
+
     def _export(self):
         if not self._can_export():
             return
@@ -1202,23 +1387,34 @@ class MainWindow(QMainWindow):
         folder = self.output_folder or asset.path.parent
         assets = list(self.assets)
         name = None
+        stems = None
         destination = None
         print_only = operation == 2
         try:
             settings = None if print_only else self.settings()
-            if operation == 0:
+            if operation == 0 and len(assets) > 1:
                 chosen = QFileDialog.getExistingDirectory(
                     self, "압축 파일을 저장할 폴더", str(folder)
                 )
                 if not chosen:
                     return
                 folder = Path(chosen)
+                stems = self._batch_names(assets, settings)
+                if stems is None:
+                    return
             else:
-                extension = asset.print_layout.extension(asset.path) if print_only else ".pdf"
-                suggestion = f"{asset.path.stem}_print{extension}" if print_only else "merged.pdf"
+                if print_only:
+                    extension = asset.print_layout.extension(asset.path)
+                    suggestion = f"{asset.path.stem}_print{extension}"
+                    title = "인쇄 사본 저장"
+                elif operation == 1:
+                    extension, suggestion, title = ".pdf", "merged.pdf", "병합 PDF 저장"
+                else:
+                    extension = compression_extension(asset, settings)
+                    suggestion, title = f"{asset.path.stem}_small{extension}", "압축 파일 저장"
                 selection, _ = QFileDialog.getSaveFileName(
                     self,
-                    "인쇄 사본 저장" if print_only else "병합 PDF 저장",
+                    title,
                     str(folder / suggestion),
                     f"{extension[1:].upper()} (*{extension.lower()})",
                 )
@@ -1244,7 +1440,7 @@ class MainWindow(QMainWindow):
                 folder = destination.parent
                 if print_only:
                     assets = [asset]
-                else:
+                elif operation == 1:
                     name = destination.name
         except (CompressionError, OSError) as exc:
             QMessageBox.warning(self, "설정 확인", str(exc))
@@ -1265,6 +1461,7 @@ class MainWindow(QMainWindow):
             cached=self.trial_cache,
             print_only=print_only,
             destination=destination,
+            stems=stems,
         )
         self.exporter.progress.connect(self._progress)
         self.exporter.saved.connect(self._saved)
@@ -1383,6 +1580,14 @@ def main() -> int:
     app.styleHints().colorSchemeChanged.connect(lambda _: configure_theme(app))
     window = MainWindow()
     window.show()
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        from .install_mac import running_bundle, user_applications
+
+        bundle = running_bundle()
+        if ("AppTranslocation" in bundle.parts or bundle.parts[1:2] == ("Volumes",)) and not (
+            user_applications() / bundle.name
+        ).exists():
+            QTimer.singleShot(250, window._install_for_user)
     paths = [Path(arg) for arg in sys.argv[1:] if not arg.startswith("-")]
     if paths:
         window.add_paths(paths)

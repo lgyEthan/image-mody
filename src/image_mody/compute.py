@@ -16,6 +16,7 @@ def run_job(
     cached=None,
     print_only=False,
     destination=None,
+    stems=None,
 ):
     from .imaging import preview_encoded, preview_source, sample_estimate
     from .models import Cancelled, TrialCache, check_cancel, source_fingerprints
@@ -31,11 +32,23 @@ def run_job(
     try:
         if kind == "preview":
             asset = assets[0]
+            pdf = asset.path if asset.is_pdf else None
             if asset.print_layout:
                 result = render_print(asset, asset.print_layout, cancel)
                 connection.send(("preview", preview_encoded(result, edge=900), b""))
+                pdf = result.data if result.extension == ".pdf" else None
             else:
                 connection.send(("preview", *preview_source(asset, edge=900)))
+            if pdf is not None:
+                from .pdf import raster_report
+
+                try:
+                    rows, notes = raster_report(pdf, cancel)
+                except Cancelled:
+                    raise
+                except Exception:
+                    rows, notes = [], ["이 PDF의 이미지 배치를 모두 읽을 수 없습니다."]
+                connection.send(("pdf-dpi", rows, notes))
         elif kind == "print-preview":
             from .imaging import thumbnail
             from .pdf import render_preview
@@ -108,7 +121,16 @@ def run_job(
                                     )
                                 )
                             else:
-                                save_asset(asset, settings, folder, cancel, saved, cached=cached)
+                                save_asset(
+                                    asset,
+                                    settings,
+                                    folder,
+                                    cancel,
+                                    saved,
+                                    cached=cached,
+                                    destination=destination,
+                                    stem=stems[index] if stems else None,
+                                )
                         except Cancelled:
                             raise
                         except Exception as exc:

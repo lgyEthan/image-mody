@@ -106,6 +106,7 @@ class ProcessWorker(QThread):
 
 class Previewer(ProcessWorker):
     ready = Signal(object, bytes, bytes)
+    pdf_dpi = Signal(object, object, object)
     failed = Signal(str)
 
     def __init__(self, asset, parent=None):
@@ -114,6 +115,8 @@ class Previewer(ProcessWorker):
     def message(self, message):
         if message[0] == "preview":
             self.ready.emit(self.assets[0], *message[1:])
+        elif message[0] == "pdf-dpi":
+            self.pdf_dpi.emit(self.assets[0], *message[1:])
         elif message[0] == "error":
             self.error(message[1])
 
@@ -189,6 +192,7 @@ class Exporter(ProcessWorker):
         *,
         print_only=False,
         destination=None,
+        stems=None,
     ):
         super().__init__(
             "export",
@@ -200,6 +204,7 @@ class Exporter(ProcessWorker):
             cached=cached,
             print_only=print_only,
             destination=destination,
+            stems=stems,
         )
         self.results, self.errors = [], []
         self.received_completion = False

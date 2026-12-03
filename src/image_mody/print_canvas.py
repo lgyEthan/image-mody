@@ -50,6 +50,17 @@ class PrintCanvas(QWidget):
         painter.restore()
         painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Mid), 1))
         painter.drawRect(sheet)
+        edges = (
+            (sheet.topLeft(), sheet.bottomLeft()),
+            (sheet.topRight(), sheet.bottomRight()),
+            (sheet.topLeft(), sheet.topRight()),
+            (sheet.bottomLeft(), sheet.bottomRight()),
+        )
+        for (start, end), distance in zip(edges, self.paper.edges(*self.source), strict=True):
+            if abs(distance) >= 0.000001:
+                color = QColor("#9d5700" if distance > 0 else "#cc3535")
+                painter.setPen(QPen(color, 2, Qt.PenStyle.DotLine))
+                painter.drawLine(start, end)
         accent = self.palette().color(QPalette.ColorRole.Link)
         painter.setPen(QPen(accent, 1, Qt.PenStyle.DashLine))
         painter.setBrush(Qt.BrushStyle.NoBrush)

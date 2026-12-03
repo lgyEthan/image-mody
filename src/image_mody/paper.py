@@ -17,10 +17,21 @@ PAPERS = {
     "A4": (210, 297),
     "A5": (148, 210),
     "A6": (105, 148),
+    "B0": (1000, 1414),
+    "B1": (707, 1000),
+    "B2": (500, 707),
+    "B3": (353, 500),
+    "B4": (250, 353),
+    "B5": (176, 250),
+    "B6": (125, 176),
     "4 × 6 in": (101.6, 152.4),
     "5 × 7 in": (127, 177.8),
     "8 × 10 in": (203.2, 254),
     "Letter": (215.9, 279.4),
+    "Legal": (215.9, 355.6),
+    "Tabloid": (279.4, 431.8),
+    "Arch D (24 × 36 in)": (609.6, 914.4),
+    "Arch E (36 × 48 in)": (914.4, 1219.2),
 }
 Box = tuple[float, float, float, float]
 
@@ -54,6 +65,11 @@ class Paper:
         x = (self.width_mm - width) / 2 + self.offset_x * self.width_mm
         y = (self.height_mm - height) / 2 + self.offset_y * self.height_mm
         return x, y, width, height
+
+    def edges(self, source_width, source_height):
+        """Signed distances on the left, right, top and bottom of the sheet in mm."""
+        x, y, w, h = self.frame(source_width, source_height)
+        return x, self.width_mm - x - w, y, self.height_mm - y - h
 
 
 def box_values(value) -> Box:

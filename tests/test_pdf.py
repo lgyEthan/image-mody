@@ -12,7 +12,7 @@ from PIL import Image
 
 from image_mody.imaging import probe
 from image_mody.models import CompressionError, Settings
-from image_mody.pdf import PDFIUM_LOCK, compress_pdf, merge_pdf, render_preview
+from image_mody.pdf import PDFIUM_LOCK, compress_pdf, merge_pdf, raster_report, render_preview
 
 
 def text_content(data: bytes) -> str:
@@ -52,7 +52,7 @@ def test_shared_image_uses_largest_rotated_placement(photo, tmp_path):
 
 def test_transparency_mask_untouched(photo, tmp_path):
     path = make_pdf(tmp_path / "masked.pdf", photo, mask=True)
-    result = compress_pdf(path, Settings(target_dpi=72))
+    result = compress_pdf(path, Settings(target_dpi=72, content="artwork"))
     with pikepdf.Pdf.open(path) as original, pikepdf.Pdf.open(io.BytesIO(result.data)) as output:
         old = original.pages[0].Resources.XObject.Im0
         new = output.pages[0].Resources.XObject.Im0
@@ -60,6 +60,40 @@ def test_transparency_mask_untouched(photo, tmp_path):
         assert new.read_bytes() == old.read_bytes()
         assert new.SMask.read_bytes() == old.SMask.read_bytes()
     assert any("보존" in warning for warning in result.warnings)
+
+
+def test_mask_photo_encoding_keeps_alpha_and_the_pixel_grid(photo, tmp_path):
+    path = make_pdf(tmp_path / "masked.pdf", photo, mask=True)
+    result = compress_pdf(path, Settings(target_dpi=72))
+    with pikepdf.Pdf.open(path) as original, pikepdf.Pdf.open(io.BytesIO(result.data)) as output:
+        old = original.pages[0].Resources.XObject.Im0
+        new = output.pages[0].Resources.XObject.Im0
+        assert new.Filter == Name.DCTDecode
+        assert (new.Width, new.Height) == (old.Width, old.Height)
+        assert new.SMask.read_bytes() == old.SMask.read_bytes()
+    assert "투명도 마스크 1개 유지" in result.details
+
+
+def test_report_distinguishes_two_placements_and_rasterized_pdf_has_one_image(photo, tmp_path):
+    path = make_pdf(tmp_path / "shared.pdf", photo, shared=True)
+    rows, notes = raster_report(path)
+    assert not notes and len(rows) == 2
+    assert rows[0].object_name == rows[1].object_name
+    assert [row.dpi_x for row in rows] == pytest.approx([240, 180])
+    with pikepdf.Pdf.open(path, allow_overwriting_input=True) as original:
+        page = original.pages[0]
+        page.CropBox = [30, 12, 318, 228]
+        page.Rotate = 90
+        page.UserUnit = 2
+        original.save(path, min_version="1.6")
+    result = compress_pdf(path, Settings(target_dpi=300, rasterize_pdf=True))
+    with pikepdf.Pdf.open(io.BytesIO(result.data)) as output:
+        page = output.pages[0]
+        assert list(map(float, page.MediaBox)) == [0, 0, 432, 576]
+        assert len(page.Resources.XObject) == 1
+        image = page.Resources.XObject.Im0
+        assert (image.Width, image.Height) == (1800, 2400)
+    assert not text_content(result.data).strip()
 
 
 def test_pdf_size_target_and_failure(pdf_file):

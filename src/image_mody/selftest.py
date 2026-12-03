@@ -115,10 +115,11 @@ def run(report_path: Path | None = None) -> int:
             window.dpi.setValue(12)
             print_output = root / "print"
             print_output.mkdir()
-            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(print_output)):
+            printed = print_output / "input_small.pdf"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(printed), "")):
                 window._export()
             wait_for(lambda: window.exporter is None)
-            with pikepdf.open(print_output / "input_small.pdf") as pdf:
+            with pikepdf.open(printed) as pdf:
                 page = pdf.pages[0]
                 ink = page.Resources.XObject.Im0.ColorSpace[1]
                 if abs(float(page.MediaBox[2]) / PT_PER_MM - 841) > 0.00001:
@@ -159,11 +160,12 @@ def run(report_path: Path | None = None) -> int:
             record("GUI_size_process")
             output = root / "output"
             output.mkdir()
-            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(output)):
+            chosen = output / "Named output.jpg"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(chosen), "")):
                 window._export()
             wait_for(lambda: window.exporter is None)
             outputs = list((root / "output").glob("*.jpg"))
-            if len(outputs) != 1 or outputs[0].stat().st_size > 8000:
+            if outputs != [chosen] or chosen.stat().st_size > 8000:
                 raise RuntimeError("GUI export failed its byte budget")
             if len(list((root / "output").iterdir())) != 1:
                 raise RuntimeError("Export produced an unexpected sidecar file")
