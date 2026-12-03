@@ -138,6 +138,7 @@ def run(report_path: Path | None = None) -> int:
             editor.undo()
             editor.redo()
             editor.accept()
+            wait_for(lambda: editor.worker is None)
             if (
                 editor.result() != 1
                 or not editor.edits.mosaics
