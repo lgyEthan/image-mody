@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <strong>Download Image Mody 1.0.4</strong><br>
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.4/Image-Mody-v1.0.4-macOS-arm64.dmg">Mac (Apple silicon)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.4/Image-Mody-v1.0.4-macOS-Intel.dmg">Mac (Intel)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.4/Image-Mody-v1.0.4-Windows-x64.zip">Windows (x64)</a>
+  <strong>Download Image Mody 1.0.5</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.5/Image-Mody-v1.0.5-macOS-arm64.dmg">Mac (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.5/Image-Mody-v1.0.5-macOS-Intel.dmg">Mac (Intel)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.5/Image-Mody-v1.0.5-Windows-x64.zip">Windows (x64)</a>
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 - **Mac (macOS 15 or later)** — Open the DMG and launch `Image Mody.app`. From **도움말** (Help), choose **내 계정에 설치…** to install in your personal Applications folder. Apple has notarized both Mac builds.
 - **Windows 10 or 11 (x64)** — Extract the entire ZIP and open `Image Mody.exe` inside the `Image Mody` folder. The executable is unsigned.
 
-See the [release notes](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.4) for checksums, Windows build verification, and third-party source code.
+See the [release notes](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.5) for checksums, Windows build verification, and third-party source code.
 
 Choose **언어 / Language → English** to use the English interface. The app remembers your choice. The steps below include the Korean labels for reference.
 
