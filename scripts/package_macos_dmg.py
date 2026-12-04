@@ -36,13 +36,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="image-mody-disk-") as directory:
         folder = Path(directory)
         run("ditto", app, folder / app.name)
-        (folder / "Install Image Mody.txt").write_text(
-            "Open Image Mody.app, then choose Help → Install for My Account "
-            "(도움말 → 내 계정에 설치). The app goes in your own Applications folder.\n\n"
-            "Image Mody.app을 열고 ‘도움말 → 내 계정에 설치…’를 선택하세요. "
-            "현재 계정의 응용 프로그램 폴더에 설치됩니다.\n",
-            encoding="utf-8",
-        )
+        (folder / "Applications").symlink_to("/Applications", target_is_directory=True)
         run(
             "hdiutil",
             "create",

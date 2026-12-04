@@ -30,7 +30,7 @@
 | Mac Apple silicon | `…macOS-arm64.dmg` → `Image Mody.app` | macOS 15 이상, arm64 |
 | Mac Intel | `…macOS-Intel.dmg` → `Image Mody.app` | macOS 15 이상, x86_64 |
 
-Mac의 DMG와 안에 들어 있는 앱 모두 Apple 공증을 받았습니다. DMG 안의 앱을 열고 **도움말 → 내 계정에 설치…**를 선택하면 개인 응용 프로그램 폴더에 설치됩니다. Windows에서는 ZIP 전체를 풀고 폴더 안의 라이브러리를 함께 유지하세요. Windows 실행 파일은 미서명 상태입니다.
+Mac에서 DMG를 열고 **Image Mody.app**을 같은 창의 **Applications**에 드래그하세요. 복사가 끝나면 응용 프로그램 폴더에서 앱을 엽니다. DMG와 앱은 모두 Apple 공증을 받았습니다. Windows에서는 ZIP 전체를 풀고 폴더 안의 라이브러리를 함께 유지하세요. Windows 실행 파일은 미서명 상태입니다.
 
 Apple Developer 계정으로 서명·공증한 배포본을 만드는 절차는 [Mac 배포 안내](macos-distribution.md)에 있습니다.
 

@@ -639,8 +639,6 @@ class MainWindow(QMainWindow):
             )
         )
         action(help_menu, "오픈소스 라이선스…", self._show_licenses)
-        if sys.platform == "darwin" and getattr(sys, "frozen", False):
-            action(help_menu, "내 계정에 설치…", self._install_for_user)
 
     def _connect(self):
         self.add_files.clicked.connect(self._pick_files)
@@ -780,28 +778,6 @@ class MainWindow(QMainWindow):
         self.status.setText(tr("언어를 변경했습니다."))
         self._connect()
         self._settings_changed()
-
-    def _install_for_user(self):
-        from subprocess import SubprocessError
-
-        from .install_mac import install_for_user, running_bundle
-
-        if (
-            QMessageBox.question(
-                self,
-                tr("내 계정에 설치"),
-                tr("Image Mody를 이 계정의 응용 프로그램 폴더에 설치할까요?"),
-            )
-            != QMessageBox.StandardButton.Yes
-        ):
-            return
-        try:
-            path = install_for_user(running_bundle())
-        except (OSError, ValueError, KeyError, SubprocessError) as exc:
-            QMessageBox.warning(self, tr("설치 실패"), str(exc))
-            return
-        self.status.setText(tr("내 계정의 응용 프로그램 폴더에 설치했습니다."))
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
     def _show_licenses(self):
         root = (
@@ -2308,14 +2284,6 @@ def main() -> int:
     app.styleHints().colorSchemeChanged.connect(lambda _: configure_theme(app))
     window = MainWindow()
     window.show()
-    if sys.platform == "darwin" and getattr(sys, "frozen", False):
-        from .install_mac import running_bundle, user_applications
-
-        bundle = running_bundle()
-        if ("AppTranslocation" in bundle.parts or bundle.parts[1:2] == ("Volumes",)) and not (
-            user_applications() / bundle.name
-        ).exists():
-            QTimer.singleShot(250, window._install_for_user)
     paths = [Path(arg) for arg in sys.argv[1:] if not arg.startswith("-")]
     if paths:
         window.add_paths(paths)

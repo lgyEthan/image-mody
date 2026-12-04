@@ -106,6 +106,6 @@ spctl --assess --type open --context context:primary-signature \
   --verbose=2 dist/Image-Mody-v1.0.3-macOS-arm64.dmg
 ```
 
-DMG를 열어 앱과 개인 계정 설치를 확인합니다. Intel DMG에도 같은 검증을 적용합니다.
+DMG를 열고 **Image Mody.app**을 함께 표시된 **Applications**에 드래그합니다. 바로가기가 공용 `/Applications`를 가리키는지 확인하고, 복사된 앱의 서명과 실행을 확인합니다. Intel DMG에도 같은 검증을 적용합니다.
 
 공식 문서: [Developer ID 인증서](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/), [Apple 공증 절차](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow), [PyInstaller 서명](https://pyinstaller.org/en/stable/feature-notes.html#macos-binary-code-signing).
