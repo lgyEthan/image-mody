@@ -13,7 +13,15 @@ from threading import Event, RLock
 import oxipng
 import pillow_heif
 import pyjpegli
-from PIL import Image, ImageFile, ImageOps, PngImagePlugin, TiffImagePlugin, UnidentifiedImageError
+from PIL import (
+    Image,
+    ImageCms,
+    ImageFile,
+    ImageOps,
+    PngImagePlugin,
+    TiffImagePlugin,
+    UnidentifiedImageError,
+)
 
 from .budget import fit_quality, fit_scale
 from .edits import apply_edits
@@ -751,10 +759,7 @@ def preview_source(asset: Asset, edge: int = 900) -> tuple[bytes, bytes]:
                 sample.close()
         source.thumbnail((edge, edge), Image.Resampling.LANCZOS, reducing_gap=2.0)
         with ImageOps.exif_transpose(source) as oriented:
-            with oriented.convert("RGBA" if asset.has_alpha else "RGB") as im:
-                stream = io.BytesIO()
-                im.save(stream, "PNG", compress_level=1)
-                return stream.getvalue(), sample_data
+            return _preview_png(oriented), sample_data
 
 
 def sample_estimate(asset: Asset, settings: Settings, sample: bytes, cancel=None):
@@ -833,6 +838,35 @@ def preview_encoded(result: Encoded, edge: int = 1000) -> bytes:
         return render_preview(result.data, edge=edge)
     with Image.open(io.BytesIO(result.data)) as im:
         im.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+        with ImageOps.exif_transpose(im) as oriented:
+            return _preview_png(oriented)
+
+
+def preview_file(path: Path, page: int, pdf: bool = False) -> bytes:
+    if pdf or path.suffix.lower() == ".pdf":
+        from .pdf import render_preview
+
+        return render_preview(path, edge=1600, page_number=page)
+    with Image.open(path) as im:
+        im.seek(page)
+        im.thumbnail((1600, 1600), Image.Resampling.LANCZOS, reducing_gap=2.0)
+        with ImageOps.exif_transpose(im) as oriented:
+            return _preview_png(oriented)
+
+
+def _preview_png(im: Image.Image) -> bytes:
+    target = "RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB"
+    pixels = None
+    if profile := im.info.get("icc_profile"):
+        try:
+            source = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+            if im.mode in {"RGB", "RGBA", "CMYK", "L"}:
+                pixels = ImageCms.profileToProfile(
+                    im, source, ImageCms.createProfile("sRGB"), outputMode=target
+                )
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            pass
+    with pixels if pixels is not None else im.convert(target) as display:
         stream = io.BytesIO()
-        im.convert("RGBA").save(stream, "PNG")
+        display.save(stream, "PNG", compress_level=1)
         return stream.getvalue()

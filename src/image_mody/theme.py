@@ -92,6 +92,8 @@ def configure_theme(app: QApplication, dark: bool | None = None) -> None:
     QPushButton#navigation { background: transparent; border: none; border-radius: 7px; padding: 8px 12px; text-align: left; }
     QPushButton#navigation:hover { background: @hover; }
     QPushButton#navigation:checked { background: @hover; color: @accent; font-weight: 600; }
+    QPushButton#viewMode { padding: 4px 12px; border-radius: 6px; }
+    QPushButton#viewMode:checked { background: @selection; border-color: @line; color: @selected; }
     QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { color: @text; background: @control; border: 1px solid @line; border-radius: 5px; padding: 4px 6px; min-height: 20px; selection-background-color: @selection; selection-color: @selected; }
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: @blue; }
     QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: @disabled; background: @group; }

@@ -198,7 +198,9 @@ def save_asset(
 def save_working(asset, folder, cancel=None, on_saved=None, cached=None, *,
                  destination=None, stem=None):
     if asset.print_layout and not asset.compression:
-        result = save_print_layout(asset, asset.print_layout, folder, cancel, destination, stem)
+        result = save_print_layout(
+            asset, asset.print_layout, folder, cancel, destination, stem, cached=cached
+        )
         if on_saved:
             on_saved(result)
     else:
@@ -268,10 +270,15 @@ def render_print(asset, layout: PrintLayout, cancel=None) -> Encoded:
     return Encoded(data, layout.extension(asset.path))
 
 
-def save_print_layout(asset, layout, folder, cancel=None, destination=None, stem=None) -> SavedResult:
+def save_print_layout(
+    asset, layout, folder, cancel=None, destination=None, stem=None, *, cached=None
+) -> SavedResult:
     if destination is not None:
         check_destination(destination, [asset])
-    result = render_print(asset, layout, cancel)
+    check_cancel(cancel)
+    result = cached.read([asset], Settings(mode="original"), False) if cached else None
+    result = result or render_print(asset, layout, cancel)
+    check_cancel(cancel)
     path = atomic_output(
         folder, stem or f"{asset.path.stem}_print", result.extension, result.data,
         destination=destination

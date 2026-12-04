@@ -154,6 +154,7 @@ class Estimator(ProcessWorker):
         merge: bool,
         parent=None,
         cache_path=None,
+        applied=False,
     ):
         super().__init__(
             "estimate_merge" if merge else "estimate",
@@ -161,6 +162,7 @@ class Estimator(ProcessWorker):
             settings,
             parent,
             cache_path=cache_path,
+            applied=applied,
         )
         self.cached = None
         self.revision = revision
@@ -174,6 +176,27 @@ class Estimator(ProcessWorker):
 
     def error(self, message):
         self.failed.emit(self.revision, message)
+
+
+class CanvasPageWorker(ProcessWorker):
+    ready = Signal(bytes, bytes)
+    failed = Signal(str)
+
+    def __init__(self, asset, page, cached, parent=None):
+        super().__init__(
+            "canvas-page", [asset], cached.result.extension == ".pdf" if cached else False,
+            parent, page=page, cache_path=cached.path if cached else None,
+            output_pages=cached.result.pages if cached else 1,
+        )
+
+    def message(self, message):
+        if message[0] == "canvas-page":
+            self.ready.emit(*message[1:])
+        elif message[0] == "error":
+            self.error(message[1])
+
+    def error(self, message):
+        self.failed.emit(message)
 
 
 class Exporter(ProcessWorker):

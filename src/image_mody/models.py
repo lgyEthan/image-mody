@@ -11,6 +11,7 @@ from .language import tr
 
 if TYPE_CHECKING:
     from .paper import Paper
+    from .pdf import RasterInfo
     from .print_color import ColorChoice
 
 
@@ -114,6 +115,9 @@ class Asset:
     def pixel_size(self) -> tuple[int, int]:
         return edited_size((self.width, self.height), self.edits)
 
+    def original(self) -> Asset:
+        return replace(self, edits=ImageEdits(), print_layout=None, compression=None)
+
     def inches(self, settings: Settings) -> tuple[float, float]:
         if settings.print_width_mm is not None:
             width = settings.print_width_mm / 25.4
@@ -142,6 +146,7 @@ class Encoded:
     pages: int = 1
     target_met: bool = True
     details: str = ""
+    image_report: tuple[list[RasterInfo], list[str]] | None = None
 
     @property
     def size_bytes(self) -> int:
@@ -181,14 +186,20 @@ class TrialCache:
     result: Encoded
     size_bytes: int
 
-    def read(self, assets: list[Asset], settings: Settings, merged: bool) -> Encoded | None:
+    def matches(self, assets: list[Asset], settings: Settings, merged: bool) -> bool:
         if settings != self.settings or merged != self.merged or not self.result.target_met:
-            return None
+            return False
         if not merged and len(assets) != 1:
+            return False
+        try:
+            return self.fingerprints == source_fingerprints(assets)
+        except OSError:
+            return False
+
+    def read(self, assets: list[Asset], settings: Settings, merged: bool) -> Encoded | None:
+        if not self.matches(assets, settings, merged):
             return None
         try:
-            if self.fingerprints != source_fingerprints(assets):
-                return None
             data = self.path.read_bytes()
         except OSError:
             return None

@@ -194,7 +194,8 @@ def test_editor_settings_ignore_wheel_and_apply_updates_only_selected_file(png, 
         window._apply_edits(window.assets[0], dialog.edits)
         assert window.assets[0].pixel_size == (360, 240)
         assert not window.assets[1].edits.active
-        assert window.before_title.text() == "편집한 이미지"
+        assert window.before_title.text() == "원본"
+        assert window.after_title.text() == "적용된 결과"
         assert window.table.item(0, 5).text() == "편집됨"
         assert not window.settings().strip_metadata
         window.strip_metadata.setChecked(True)
@@ -456,9 +457,10 @@ def test_original_crop_ratio_survives_straightening_without_progressive_shrinkin
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def test_native_window_controls_and_simple_default_settings(app):
+def test_native_window_controls_and_simple_default_settings(app, png):
     window = MainWindow()
     try:
+        window._asset_loaded(probe(png))
         window.show()
         app.processEvents()
         flags = window.windowFlags()
@@ -483,16 +485,17 @@ def test_native_window_controls_and_simple_default_settings(app):
         QTest.mouseClick(window.advanced_toggle, Qt.MouseButton.LeftButton)
         assert not window.format.isVisible()
         assert window.settings() == settings
-        assert window.measure_button.text() == "결과 확인"
+        assert window.measure_button.text() == "시험 압축"
     finally:
         dispose(window, app)
 
 
 @pytest.mark.parametrize("focused", [False, True])
 @pytest.mark.parametrize("trackpad", [False, True])
-def test_settings_wheel_scrolls_sidebar_without_changing_values(app, focused, trackpad):
+def test_settings_wheel_scrolls_sidebar_without_changing_values(app, png, focused, trackpad):
     window = MainWindow()
     try:
+        window._asset_loaded(probe(png))
         window.resize(1040, 700)
         window.advanced_toggle.setChecked(True)
         window.show()
@@ -532,9 +535,10 @@ def test_settings_wheel_scrolls_sidebar_without_changing_values(app, focused, tr
         dispose(window, app)
 
 
-def test_settings_still_accept_keyboard_and_explicit_menu_selection(app):
+def test_settings_still_accept_keyboard_and_explicit_menu_selection(app, png):
     window = MainWindow()
     try:
+        window._asset_loaded(probe(png))
         window.show()
         app.processEvents()
         window.dpi.setFocus()
@@ -879,6 +883,10 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         window._apply_print_layout(asset, dialog.layout_result)
         assert window.export_button.isEnabled()
         assert not list(tmp_path.glob("*.pdf"))
+        spin(app, lambda: window._active_result() is not None)
+        assert not window.after.source.isNull()
+        assert window.after_title.text() == "적용된 결과"
+        assert window.after.source.height() > window.after.source.width()
         window.navigation[0].click()
         window.dpi.setValue(8)
         window.apply_button.click()
@@ -888,9 +896,8 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
             "압축 적용 · 8 DPI",
         ]
         assert not list(tmp_path.glob("*.pdf"))
-        window._start_estimate()
-        spin(app, lambda: window.estimator is None)
-        assert window.trial_cache
+        spin(app, lambda: bool(window._active_result() and window._active_result().cache))
+        preview_bytes = window._active_result().cache.path.read_bytes()
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: ("", ""))
         window.export_button.click()
         assert window.exporter is None and not list(tmp_path.glob("*.pdf"))
@@ -898,7 +905,7 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(compressed), ""))
         window.export_button.click()
         spin(app, lambda: window.exporter is None)
-        assert compressed.read_bytes() == window.trial_cache.path.read_bytes()
+        assert compressed.read_bytes() == preview_bytes
 
         window.navigation[1].click()
         window.apply_button.click()
@@ -931,7 +938,7 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         assert window.selected_asset().compression.target_dpi == 12
         assert window.selected_asset().print_layout.paper.width_mm == 841
         assert window.history_list.count() == 4
-        window.new_job.click()
+        window._start_new_job()
         assert not window.assets and not window.history_list.count()
         assert not window.export_button.isEnabled()
         assert window.preset.currentIndex() == 2 and window.operation.currentIndex() == 0
@@ -941,12 +948,67 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         dispose(window, app)
 
 
+def test_applied_pdf_canvas_compares_pages_and_reset_can_be_cancelled(tmp_path, app):
+    import pikepdf
+    from PySide6.QtWidgets import QMessageBox
+
+    from image_mody.models import PrintLayout, file_stamp
+    from image_mody.paper import Paper
+
+    path = tmp_path / "pages.pdf"
+    with pikepdf.Pdf.new() as pdf:
+        for ink in ("1 0 0", "0 0 1"):
+            page = pdf.add_blank_page(page_size=(400, 250))
+            page.Contents = pdf.make_stream(f"{ink} rg 0 0 400 250 re f".encode())
+        pdf.save(path)
+
+    window = MainWindow()
+    try:
+        window.show()
+        window._asset_loaded(probe(path))
+        assert window.queue_card.isHidden()
+        window._apply_print_layout(
+            window.selected_asset(), PrintLayout(Paper(148, 210), 300, "pdf", None, file_stamp(path))
+        )
+        spin(app, lambda: bool(window._active_result() and not window.before.source.isNull()))
+        assert window.inspector.height() > window.workspace_splitter.height() / 2
+        assert window.after.isVisible() and window.before_panel.isHidden()
+        window.view_buttons[2].click()
+        assert window.before.isVisible() and window.after.isVisible()
+        assert window.before.source.width() > window.before.source.height()
+        assert window.after.source.width() < window.after.source.height()
+        window.next_page.click()
+        spin(app, lambda: window.page_images is not None)
+        assert window.page_label.text() == "2 / 2"
+        for preview in (window.before, window.after):
+            image = preview.source.toImage()
+            assert image.pixelColor(image.width() // 2, image.height() // 2).blue() > 240
+
+        def respond(button):
+            dialog = app.activeModalWidget()
+            assert isinstance(dialog, QMessageBox)
+            assert dialog.defaultButton() == dialog.button(QMessageBox.StandardButton.Cancel)
+            dialog.button(button).click()
+
+        QTimer.singleShot(0, lambda: respond(QMessageBox.StandardButton.Cancel))
+        window.new_job.click()
+        assert window.selected_asset().print_layout and window.history_list.count() == 2
+        QTimer.singleShot(0, lambda: respond(QMessageBox.StandardButton.Ok))
+        window.new_job.click()
+        assert not window.assets and window.stack.currentIndex() == 0
+        assert window.preferences_button.isVisible()
+    finally:
+        dispose(window, app)
+
+
 def test_language_switch_keeps_the_queue_and_uses_english_in_the_worker(
     png, tmp_path, app, monkeypatch
 ):
     from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QDialogButtonBox
 
     from image_mody import app as app_module
+    from image_mody.controls import SettingComboBox
     from image_mody.edits import ImageEdits
     from image_mody.models import PrintLayout, file_stamp
     from image_mody.paper import Paper
@@ -970,7 +1032,23 @@ def test_language_switch_keeps_the_queue_and_uses_english_in_the_worker(
         asset = window.selected_asset()
         previous = window.settings()
 
-        window.language_menu.actions()[1].trigger()
+        original_bar = window.menuBar()
+        original_actions = original_bar.actions()
+        assert window.preferences_button.text() == "설정…"
+
+        def choose_english():
+            dialog = app.activeModalWidget()
+            language = dialog.findChild(SettingComboBox)
+            language.setCurrentIndex(language.findData("en"))
+            buttons = dialog.findChild(QDialogButtonBox)
+            buttons.button(QDialogButtonBox.StandardButton.Ok).click()
+
+        QTimer.singleShot(0, choose_english)
+        window.preferences_button.click()
+        assert window.menuBar() == original_bar
+        assert original_bar.actions() == original_actions
+        assert [action.text() for action in original_actions] == ["File", "Help"]
+        assert window.preferences_button.text() == "Settings…"
         assert settings.value("language") == "en"
         assert window.settings() == previous
         assert window.selected_asset() == asset
@@ -990,7 +1068,8 @@ def test_language_switch_keeps_the_queue_and_uses_english_in_the_worker(
         spin(app, lambda: window.estimator is None)
         assert "Trial compression:" in window.estimate_detail.text()
         assert "Text and vectors preserved" in window.estimate_detail.text()
-        window.language_menu.actions()[0].trigger()
+        window._change_language("ko")
+        assert [action.text() for action in original_actions] == ["파일", "도움말"]
         assert settings.value("language") == "ko"
         assert window.selected_asset() == asset
         assert window.navigation[0].text() == "파일 압축"

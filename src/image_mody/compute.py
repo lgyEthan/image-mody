@@ -20,6 +20,9 @@ def run_job(
     destination=None,
     stems=None,
     workflow=False,
+    applied=False,
+    page=0,
+    output_pages=1,
 ):
     from dataclasses import replace
 
@@ -44,7 +47,7 @@ def run_job(
                 connection.send(("preview", preview_encoded(result, edge=900), b""))
                 pdf = result.data if result.extension == ".pdf" else None
             else:
-                connection.send(("preview", *preview_source(asset, edge=900)))
+                connection.send(("preview", *preview_source(asset, edge=1600)))
             if pdf is not None:
                 from .pdf import raster_report
 
@@ -55,6 +58,17 @@ def run_job(
                 except Exception:
                     rows, notes = [], [tr("이 PDF의 이미지 배치를 모두 읽을 수 없습니다.")]
                 connection.send(("pdf-dpi", rows, notes))
+        elif kind == "canvas-page":
+            from .imaging import preview_file
+
+            asset = assets[0]
+            original = preview_file(asset.path, page=page) if page < asset.frames else b""
+            result = (
+                preview_file(cache_path, page=page, pdf=bool(settings))
+                if cache_path is not None and page < output_pages
+                else b""
+            )
+            connection.send(("canvas-page", original, result))
         elif kind == "print-preview":
             from .imaging import thumbnail
             from .pdf import render_preview
@@ -72,19 +86,31 @@ def run_job(
             if kind == "estimate":
                 assets = [replace(assets[0], compression=None)]
             fingerprints = source_fingerprints(assets)
-            result = (
-                measure_merged(assets, settings, cancel)
-                if kind == "estimate_merge"
-                else measure(assets[0], settings, cancel)
-            )
+            if kind == "estimate_merge":
+                result = measure_merged(assets, settings, cancel)
+            elif applied and settings.mode == "original" and assets[0].print_layout:
+                asset = assets[0]
+                result = render_print(asset, asset.print_layout, cancel)
+                result.pages = asset.frames if asset.is_pdf else 1
+            else:
+                result = measure(assets[0], settings, cancel)
             check_cancel(cancel)
-            preview = preview_encoded(result, edge=900)
+            preview = preview_encoded(result, edge=1600 if applied else 1000)
+            if result.extension == ".pdf":
+                from .pdf import raster_report
+
+                try:
+                    result.image_report = raster_report(result.data, cancel)
+                except Cancelled:
+                    raise
+                except Exception:
+                    result.image_report = [], [tr("이 PDF의 이미지 배치를 모두 읽을 수 없습니다.")]
             # Transfer metrics and a thumbnail, not a second copy of a large output.
             size = result.size_bytes
             trial = None
             if (
                 cache_path is not None
-                and result.target_met
+                and (result.target_met or applied)
                 and fingerprints == source_fingerprints(assets)
             ):
                 cache_path.write_bytes(result.data)

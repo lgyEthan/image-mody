@@ -66,7 +66,7 @@ def run(report_path: Path | None = None) -> int:
                 raise RuntimeError("PDF merge/render failed")
             record("PDF")
         from PySide6.QtCore import QCoreApplication, QEvent
-        from PySide6.QtWidgets import QApplication, QFileDialog
+        from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
         from .app import MainWindow, configure_theme
         from .editor import EditorDialog
@@ -111,6 +111,13 @@ def run(report_path: Path | None = None) -> int:
                 raise RuntimeError("Applying the print layout failed")
             window._apply_print_layout(asset, layout.layout_result)
             layout.deleteLater()
+            wait_for(lambda: window._active_result() is not None)
+            if window.after.source.isNull() or window.after.source.width() >= window.after.source.height():
+                raise RuntimeError("The workspace did not show the applied portrait PDF")
+            window.view_buttons[2].click()
+            if not window.before.isVisible() or not window.after.isVisible():
+                raise RuntimeError("Original and applied result could not be compared")
+            record("GUI_applied_preview")
             window.navigation[0].click()
             window.dpi.setValue(12)
             print_output = root / "print"
@@ -177,14 +184,19 @@ def run(report_path: Path | None = None) -> int:
             record("GUI_export_process")
             wait_for(lambda: window.previewer is None and window.sampler is None)
             before = window.selected_asset()
+            menus = window.menuBar()
+            menu_actions = menus.actions()
             window._rebuild_language("en")
             if window.navigation[0].text() != "Compress Files" or window.selected_asset() != before:
                 raise RuntimeError("Switching to English did not preserve the active file")
+            if window.menuBar() != menus or [action.text() for action in menu_actions] != ["File", "Help"]:
+                raise RuntimeError("The File and Help menus disappeared during the language switch")
             window._rebuild_language("ko")
             if window.navigation[0].text() != "파일 압축":
                 raise RuntimeError("Switching back to Korean failed")
             record("GUI_language_switch")
-            window.new_job.click()
+            with patch.object(QMessageBox, "exec", return_value=QMessageBox.StandardButton.Ok):
+                window.new_job.click()
             if window.assets or window.history_list.count() or window.export_button.isEnabled():
                 raise RuntimeError("Starting a new job did not reset the workspace")
             record("GUI_new_job")
