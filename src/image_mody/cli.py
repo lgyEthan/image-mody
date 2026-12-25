@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from .imaging import discover, probe
-from .models import CompressionError, Settings
+from .models import QUALITY_PRESETS, CompressionError, Settings
 from .service import measure, save_asset, save_merged
 
 
@@ -19,13 +19,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Image Mody — 오프라인 이미지·PDF 압축")
     parser.add_argument("files", type=Path, nargs="+", help="이미지, PDF 또는 폴더")
     parser.add_argument("--output", "-o", type=Path, default=Path("compressed"))
-    parser.add_argument("--mode", choices=["dpi", "size", "original"], default="dpi")
+    parser.add_argument(
+        "--mode", choices=["quality", "dpi", "size", "original"], default="dpi"
+    )
+    parser.add_argument(
+        "--preset",
+        choices=["low", "medium", "high"],
+        help="화질 프리셋 (low: 1280px/Q72, medium: 2048px/Q82, high: 원본해상도/Q88)",
+    )
+    parser.add_argument("--max-edge", type=int, help="quality 모드에서 긴 변 최대 픽셀 제한")
     parser.add_argument("--dpi", type=float, default=300)
     parser.add_argument(
         "--rasterize-pdf", action="store_true", help="PDF 각 쪽을 지정 DPI의 sRGB 이미지로 저장"
     )
     parser.add_argument("--max-mib", type=float, default=2)
-    parser.add_argument("--quality", type=int, default=92)
+    parser.add_argument("--quality", type=int)
     parser.add_argument("--min-quality", type=int, default=82)
     parser.add_argument(
         "--format", choices=["auto", "jpeg", "png", "webp", "avif", "tiff"], default="auto"
@@ -44,11 +52,16 @@ def main(argv: list[str] | None = None) -> int:
         "--estimate", action="store_true", help="실제 시험 압축으로 용량과 DPI만 출력"
     )
     args = parser.parse_args(argv)
+    mode = "quality" if args.preset else args.mode
+    preset_edge, preset_quality = QUALITY_PRESETS[args.preset] if args.preset else (None, 92)
+    max_edge = args.max_edge if args.max_edge is not None else preset_edge
+    quality = args.quality if args.quality is not None else preset_quality
     settings = Settings(
-        mode=args.mode,
+        mode=mode,
         target_dpi=args.dpi,
+        max_edge=max_edge,
         max_bytes=int(args.max_mib * 1024 * 1024),
-        quality=args.quality,
+        quality=quality,
         min_quality=args.min_quality,
         output_format=args.format,
         content="artwork" if args.artwork else "photo",

@@ -39,6 +39,7 @@ def test_gui_estimate_latest_settings_and_export(png, tmp_path, app, monkeypatch
     window = MainWindow()
     try:
         window._asset_loaded(probe(png))
+        window.mode.setCurrentIndex(window.mode.findData("dpi"))
         window.format.setCurrentIndex(window.format.findData("jpeg"))
         for value in (250, 200, 180, 150):
             window.dpi.setValue(value)
@@ -474,16 +475,17 @@ def test_native_window_controls_and_simple_default_settings(app, png):
         assert not flags & Qt.WindowType.FramelessWindowHint
         assert window.advanced_panel.isHidden()
         assert window.artwork.parent() == window.advanced_panel
-        assert not window.format.isVisible()
-        assert window.preset.currentText() == "균형"
-        assert window.dpi.isVisible() and window.preset.isVisible()
+        assert window.format.isVisible()
+        assert window.quality_preset_panel.isVisible()
+        assert window.quality_buttons["medium"].isChecked()
+        assert not window.dpi.isVisible()
         settings = window.settings()
-        assert (settings.target_dpi, settings.quality, settings.min_quality) == (150, 86, 76)
+        assert (settings.mode, settings.max_edge, settings.quality) == ("quality", 2048, 82)
         assert settings.output_format == "auto" and settings.jpeg_engine == "jpegli"
         QTest.mouseClick(window.advanced_toggle, Qt.MouseButton.LeftButton)
-        assert window.format.isVisible() and window.quality.isVisible()
+        assert window.max_edge.isVisible() and window.quality.isVisible()
         QTest.mouseClick(window.advanced_toggle, Qt.MouseButton.LeftButton)
-        assert not window.format.isVisible()
+        assert not window.quality.isVisible()
         assert window.settings() == settings
         assert window.measure_button.text() == "시험 압축"
     finally:
@@ -502,9 +504,10 @@ def test_settings_wheel_scrolls_sidebar_without_changing_values(app, png, focuse
         app.processEvents()
         scroll = window.settings_card.findChild(QScrollArea)
         bar = scroll.verticalScrollBar()
-        assert bar.maximum() > 0
         for mode in ("dpi", "size"):
             window.mode.setCurrentIndex(window.mode.findData(mode))
+            app.processEvents()
+            assert bar.maximum() > 0
             for widget in (
                 window.mode,
                 window.preset,
@@ -539,6 +542,7 @@ def test_settings_still_accept_keyboard_and_explicit_menu_selection(app, png):
     window = MainWindow()
     try:
         window._asset_loaded(probe(png))
+        window.mode.setCurrentIndex(window.mode.findData("dpi"))
         window.show()
         app.processEvents()
         window.dpi.setFocus()
@@ -888,6 +892,7 @@ def test_print_workflow_flows_into_compression_and_merge(png, tmp_path, app, mon
         assert window.after_title.text() == "적용된 결과"
         assert window.after.source.height() > window.after.source.width()
         window.navigation[0].click()
+        window.mode.setCurrentIndex(window.mode.findData("dpi"))
         window.dpi.setValue(8)
         window.apply_button.click()
         steps = [window.history_list.item(i).text() for i in range(window.history_list.count())]
@@ -1076,4 +1081,69 @@ def test_language_switch_keeps_the_queue_and_uses_english_in_the_worker(
     finally:
         if dialog:
             dialog.deleteLater()
+        dispose(window, app)
+
+
+def test_multifile_batch_checks_all_and_exports_in_one_click(png, tmp_path, app, monkeypatch):
+    files = []
+    for name in ("a.png", "b.png", "c.png"):
+        target = tmp_path / name
+        target.write_bytes(png.read_bytes())
+        files.append(target)
+    window = MainWindow()
+    try:
+        window.show()
+        for path in files:
+            window._asset_loaded(probe(path))
+        app.processEvents()
+        assert window.queue_card.isVisible()
+        assert window._checked_rows() == [0, 1, 2]
+        assert window.export_button.isEnabled()
+        assert window.export_button.text() == "3개 압축 저장…"
+        assert "3/3개 대상" in window.total.text()
+        # Selecting another row to preview must not uncheck the batch.
+        window.table.selectRow(1)
+        assert window._checked_rows() == [0, 1, 2]
+        # Uncheck one item and switch to Low quality + WebP on the main sidebar.
+        window.table.item(2, 0).setCheckState(Qt.CheckState.Unchecked)
+        assert window._checked_rows() == [0, 1]
+        assert window.export_button.text() == "2개 압축 저장…"
+        window.quality_buttons["low"].click()
+        window.format.setCurrentIndex(window.format.findData("webp"))
+        assert window.settings().mode == "quality"
+        assert window.settings().max_edge == 1280
+        assert window.settings().quality == 72
+        assert window.settings().output_format == "webp"
+
+        # Cancelling the folder picker must not mutate applied state.
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: "")
+        window.export_button.click()
+        assert window.exporter is None
+        assert all(asset.compression is None for asset in window.assets)
+
+        # Confirming the folder immediately exports all checked items with no rename popup.
+        out_dir = tmp_path / "batch_out"
+        out_dir.mkdir()
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(out_dir))
+        monkeypatch.setattr(
+            window,
+            "_batch_names",
+            lambda *_: (_ for _ in ()).throw(AssertionError("Unexpected rename popup")),
+        )
+        window.export_button.click()
+        spin(app, lambda: window.exporter is None)
+        saved = sorted(p.name for p in out_dir.iterdir())
+        assert saved == ["a_small.webp", "b_small.webp"]
+        assert "2개 저장" in window.status.text()
+
+        # Language switch preserves quality level, unchecked rows, and format.
+        window._rebuild_language("en")
+        assert window.quality_buttons["low"].text() == "Low"
+        assert window.quality_buttons["low"].isChecked()
+        assert window._checked_rows() == [0, 1]
+        assert window.format.currentData() == "webp"
+        window._rebuild_language("ko")
+        assert window.quality_buttons["low"].text() == "저화질"
+        assert window._checked_rows() == [0, 1]
+    finally:
         dispose(window, app)

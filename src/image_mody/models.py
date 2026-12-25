@@ -28,12 +28,20 @@ def check_cancel(cancel: Event | None) -> None:
         raise Cancelled(tr("작업이 취소되었습니다."))
 
 
+QUALITY_PRESETS: dict[str, tuple[int | None, int]] = {
+    "high": (None, 88),
+    "medium": (2048, 82),
+    "low": (1280, 72),
+}
+
+
 @dataclass(frozen=True)
 class Settings:
-    mode: str = "dpi"  # dpi, size, original
+    mode: str = "dpi"  # dpi, size, original, quality
     target_dpi: float = 300
+    max_edge: int | None = None  # Longest-edge pixel cap for quality mode (None keeps pixels)
     max_bytes: int = 2 * 1024 * 1024
-    quality: int = 92  # Fixed quality for DPI/original modes; size mode searches up to 100
+    quality: int = 92  # Fixed quality for DPI/original/quality modes; size mode searches up to 100
     min_quality: int = 82
     output_format: str = "auto"
     content: str = "photo"  # artwork never introduces a lossy image codec
@@ -44,8 +52,14 @@ class Settings:
     rasterize_pdf: bool = False
 
     def validate(self) -> None:
-        if self.mode not in {"dpi", "size", "original"}:
+        if self.mode not in {"dpi", "size", "original", "quality"}:
             raise CompressionError(tr("올바른 크기 조절 모드를 선택하세요."))
+        if self.max_edge is not None and (
+            isinstance(self.max_edge, bool)
+            or not isinstance(self.max_edge, int)
+            or not 1 <= self.max_edge <= 30000
+        ):
+            raise CompressionError(tr("최대 픽셀 크기는 1–30,000 px 사이여야 합니다."))
         if self.rasterize_pdf and self.mode != "dpi":
             raise CompressionError(tr("페이지 이미지 변환에서는 고정 DPI를 선택하세요."))
         if self.output_format not in {"auto", "jpeg", "png", "webp", "avif", "tiff"}:

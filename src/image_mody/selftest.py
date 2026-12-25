@@ -119,6 +119,7 @@ def run(report_path: Path | None = None) -> int:
                 raise RuntimeError("Original and applied result could not be compared")
             record("GUI_applied_preview")
             window.navigation[0].click()
+            window.mode.setCurrentIndex(window.mode.findData("dpi"))
             window.dpi.setValue(12)
             print_output = root / "print"
             print_output.mkdir()
@@ -135,7 +136,11 @@ def run(report_path: Path | None = None) -> int:
                 if int(ink.N) != 4 or ink.read_bytes() != DEFAULT_CMYK.read_bytes():
                     raise RuntimeError("Compression changed the CMYK profile")
             window.history_list.setCurrentRow(0)
-            if window.selected_asset() != asset or window.export_button.isEnabled():
+            if (
+                window.selected_asset() != asset
+                or window.selected_asset().print_layout is not None
+                or window.selected_asset().compression is not None
+            ):
                 raise RuntimeError("Restoring the original work state failed")
             record("GUI_print_layout")
             record("GUI_history_restore")

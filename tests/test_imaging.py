@@ -290,3 +290,82 @@ def test_output_formats_reopen_with_icc(png, fmt):
         im.load()
         assert im.size == (result.width, result.height)
         assert im.info["icc_profile"]
+
+
+def test_quality_presets_ignore_dpi_tags_and_never_bloat(photo, tmp_path):
+    from image_mody.models import QUALITY_PRESETS
+
+    with_72 = tmp_path / "dpi72.jpg"
+    without_dpi = tmp_path / "nodpi.jpg"
+    large = photo.resize((2400, 1600), Image.Resampling.BICUBIC)
+    large.save(with_72, "JPEG", quality=92, dpi=(72, 72))
+    large.save(without_dpi, "JPEG", quality=92)
+    for level in ("low", "medium", "high"):
+        edge, quality = QUALITY_PRESETS[level]
+        settings = Settings(mode="quality", max_edge=edge, quality=quality)
+        a = compress_image(probe(with_72), settings)
+        b = compress_image(probe(without_dpi), settings)
+        assert (a.width, a.height) == (b.width, b.height)
+        if edge is not None:
+            assert max(a.width, a.height) == edge
+        else:
+            assert (a.width, a.height) == (2400, 1600)
+        assert a.size_bytes <= probe(with_72).size_bytes
+        assert not any("300 DPI 미만" in w for w in a.warnings)
+
+    # Already-compressed small JPEG must keep original bytes at High quality (no bloat).
+    small_q70 = tmp_path / "small.jpg"
+    large.save(small_q70, "JPEG", quality=70, dpi=(72, 72))
+    raw = small_q70.read_bytes()
+    edge, quality = QUALITY_PRESETS["high"]
+    kept = compress_image(probe(small_q70), Settings(mode="quality", max_edge=edge, quality=quality))
+    assert kept.data == raw
+
+
+def test_opaque_rgba_converts_to_jpeg_and_lossy_avif(tmp_path):
+    path = tmp_path / "screenshot.png"
+    img = Image.effect_noise((300, 200), 60).convert("RGBA")
+    img.putalpha(255)  # Fully opaque RGBA like macOS screenshots
+    img.save(path, "PNG", dpi=(144, 144))
+    asset = probe(path)
+
+    jpg = compress_image(asset, Settings(mode="quality", quality=82, output_format="jpeg"))
+    assert jpg.extension == ".jpg" and jpg.data.startswith(b"\xff\xd8")
+    assert jpg.size_bytes < asset.size_bytes
+
+    avif = compress_image(asset, Settings(mode="quality", quality=60, output_format="avif"))
+    assert avif.extension == ".avif" and avif.quality == 60
+    assert avif.size_bytes < asset.size_bytes
+
+
+def test_sample_estimate_works_in_quality_and_dpi_modes(png):
+    from image_mody.imaging import preview_source, sample_estimate
+
+    asset = probe(png)
+    _, sample = preview_source(asset)
+    assert sample
+    for settings in (
+        Settings(mode="quality", max_edge=400, quality=72, output_format="jpeg"),
+        Settings(mode="dpi", target_dpi=150, quality=82, output_format="webp"),
+    ):
+        dpi, size, note = sample_estimate(asset, settings, sample)
+        assert dpi and dpi > 0 and 0 < size < asset.size_bytes
+        assert "표본" in note
+
+
+def test_png_xmp_not_duplicated_and_cli_quality_preset(tmp_path):
+    from PIL.PngImagePlugin import PngInfo
+
+    from image_mody.cli import main
+
+    path = tmp_path / "xmp.png"
+    info = PngInfo()
+    info.add_itxt("XML:com.adobe.xmp", '<x:xmpmeta xmlns:x="adobe:ns:meta/">ok</x:xmpmeta>')
+    Image.effect_noise((600, 400), 40).convert("RGB").save(path, pnginfo=info, dpi=(300, 300))
+    resized = compress_image(probe(path), Settings(mode="dpi", target_dpi=150, output_format="png"))
+    assert resized.data.count(b"XML:com.adobe.xmp") == 1
+
+    out_dir = tmp_path / "cli_out"
+    assert main([str(path), "-o", str(out_dir), "--preset", "low", "--format", "webp"]) == 0
+    saved = list(out_dir.glob("*.webp"))
+    assert len(saved) == 1 and saved[0].stat().st_size < path.stat().st_size

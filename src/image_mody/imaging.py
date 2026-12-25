@@ -249,12 +249,22 @@ def _rgb(im: Image.Image) -> Image.Image:
     )
 
 
+def _has_transparent_pixels(im: Image.Image) -> bool:
+    if "A" not in im.getbands():
+        return False
+    low, _ = im.getchannel("A").getextrema()
+    return low < 255
+
+
 def _exif(dpi: tuple[float, float], im: Image.Image | None = None) -> bytes:
     exif = Image.Exif()
     if im is not None:
         original = im.info.get("exif")
         if original:
-            exif.load(original)
+            try:
+                exif.load(original)
+            except (ValueError, SyntaxError, OSError, struct.error):
+                pass
         # These fields describe the newly sampled pixels; capture metadata stays.
         if 274 in exif:
             exif[274] = 1
@@ -340,83 +350,117 @@ def encode_pixels(
         raise CompressionError(
             tr("회색조 색상 프로파일을 그대로 보존하려면 PNG/TIFF를 사용하세요.")
         )
-    if fmt == "jpeg":
-        if "A" in im.getbands():
-            raise CompressionError(
-                tr("JPEG는 투명도를 보존할 수 없습니다. PNG, WebP 또는 TIFF를 선택하세요.")
+    source_im = im
+    converted_im = None
+    try:
+        if fmt == "jpeg":
+            if "A" in im.getbands():
+                if _has_transparent_pixels(im):
+                    raise CompressionError(
+                        tr("JPEG는 투명도를 보존할 수 없습니다. PNG, WebP 또는 TIFF를 선택하세요.")
+                    )
+                converted_im = im.convert("L" if im.mode == "LA" else "RGB")
+                im = converted_im
+            if settings.jpeg_engine == "jpegli" and im.mode not in {"CMYK", "L", "1"}:
+                rgb = im if im.mode == "RGB" else im.convert("RGB")
+                try:
+                    data = pyjpegli.encode(rgb.tobytes(), rgb.width, rgb.height, quality=quality)
+                finally:
+                    if rgb is not im:
+                        rgb.close()
+                return jpeg_metadata(data, dpi, icc, None if settings.strip_metadata else source_im)
+        stream = io.BytesIO()
+        kwargs = {"icc_profile": icc} if icc else {}
+        if fmt in {"jpeg", "webp", "avif", "png"}:
+            kwargs["exif"] = _exif(dpi, None if settings.strip_metadata else source_im)
+        if fmt in {"jpeg", "webp", "avif"}:
+            kwargs["xmp"] = b"" if settings.strip_metadata else source_im.info.get("xmp", b"")
+        if fmt == "jpeg":
+            target_mode = "L" if im.mode in {"1", "L"} else "RGB"
+            if im.mode != target_mode:
+                next_im = im.convert(target_mode)
+                if converted_im is not None:
+                    converted_im.close()
+                converted_im = im = next_im
+            kwargs.update(quality=quality, optimize=True, progressive=False, subsampling=0, dpi=dpi)
+            extra = () if settings.strip_metadata else source_im.info.get("_jpeg_extra", ())
+            if settings.strip_metadata:
+                kwargs["comment"] = b""
+            kwargs["extra"] = b"".join(
+                b"\xff"
+                + (b"\xed" if name == "APP13" else b"\xfe")
+                + struct.pack(">H", len(payload) + 2)
+                + payload
+                for name, payload in extra
             )
-        if settings.jpeg_engine == "jpegli" and im.mode not in {"CMYK", "L", "1"}:
-            rgb = im.convert("RGB")
-            data = pyjpegli.encode(rgb.tobytes(), rgb.width, rgb.height, quality=quality)
-            return jpeg_metadata(data, dpi, icc, None if settings.strip_metadata else im)
-    stream = io.BytesIO()
-    kwargs = {"icc_profile": icc} if icc else {}
-    if fmt in {"jpeg", "webp", "avif", "png"}:
-        kwargs["exif"] = _exif(dpi, None if settings.strip_metadata else im)
-    if fmt in {"jpeg", "webp", "avif"}:
-        kwargs["xmp"] = b"" if settings.strip_metadata else im.info.get("xmp", b"")
-    if fmt == "jpeg":
-        im = im.convert("L" if im.mode in {"1", "L"} else "RGB")
-        kwargs.update(quality=quality, optimize=True, progressive=False, subsampling=0, dpi=dpi)
-        extra = () if settings.strip_metadata else im.info.get("_jpeg_extra", ())
-        if settings.strip_metadata:
-            kwargs["comment"] = b""
-        kwargs["extra"] = b"".join(
-            b"\xff"
-            + (b"\xed" if name == "APP13" else b"\xfe")
-            + struct.pack(">H", len(payload) + 2)
-            + payload
-            for name, payload in extra
-        )
-    elif fmt == "png":
-        metadata = PngImagePlugin.PngInfo()
-        for name, value in (
-            {} if settings.strip_metadata else im.info.get("_png_text", {})
-        ).items():
-            if isinstance(value, PngImagePlugin.iTXt):
-                metadata.add_itxt(name, value, value.lang, value.tkey)
-            else:
-                metadata.add_text(name, value)
-        if im.info.get("xmp") and not settings.strip_metadata:
-            metadata.add_itxt("XML:com.adobe.xmp", im.info["xmp"].decode("utf-8"))
-        for name, value in (("gamma", "gAMA"), ("srgb", "sRGB"), ("chromaticity", "cHRM")):
-            if name not in im.info or (icc and name == "srgb"):
-                continue
-            number = im.info[name]
-            payload = (
-                bytes([number])
-                if name == "srgb"
-                else struct.pack(">I", round(number * 100000))
-                if name == "gamma"
-                else struct.pack(">8I", *(round(n * 100000) for n in number))
+        elif fmt == "png":
+            metadata = PngImagePlugin.PngInfo()
+            png_text = {} if settings.strip_metadata else source_im.info.get("_png_text", {})
+            for name, value in png_text.items():
+                if isinstance(value, PngImagePlugin.iTXt):
+                    metadata.add_itxt(name, value, value.lang, value.tkey)
+                else:
+                    metadata.add_text(name, value)
+            if (
+                source_im.info.get("xmp")
+                and not settings.strip_metadata
+                and "XML:com.adobe.xmp" not in png_text
+            ):
+                try:
+                    metadata.add_itxt("XML:com.adobe.xmp", source_im.info["xmp"].decode("utf-8"))
+                except UnicodeDecodeError:
+                    pass
+            for name, value in (("gamma", "gAMA"), ("srgb", "sRGB"), ("chromaticity", "cHRM")):
+                if name not in source_im.info or (icc and name == "srgb"):
+                    continue
+                number = source_im.info[name]
+                payload = (
+                    bytes([number])
+                    if name == "srgb"
+                    else struct.pack(">I", round(number * 100000))
+                    if name == "gamma"
+                    else struct.pack(">8I", *(round(n * 100000) for n in number))
+                )
+                metadata.add(value.encode(), payload)
+            kwargs["pnginfo"] = metadata
+            kwargs.update(optimize=False, compress_level=3, dpi=dpi)
+        elif fmt == "webp":
+            kwargs.update(
+                quality=quality, method=4, lossless=settings.content == "artwork", exact=True
             )
-            metadata.add(value.encode(), payload)
-        kwargs["pnginfo"] = metadata
-        kwargs.update(optimize=False, compress_level=3, dpi=dpi)
-    elif fmt == "webp":
-        kwargs.update(quality=quality, method=4, lossless=settings.content == "artwork", exact=True)
-    elif fmt == "avif":
-        # Pillow exposes one quality setting for color and alpha. Keep alpha
-        # lossless rather than silently changing transparency at low quality.
-        if "A" in im.getbands():
-            quality = 100
-        kwargs.update(quality=quality, speed=6, subsampling="4:4:4", max_threads=2)
-    elif fmt == "tiff":
-        kwargs["tiffinfo"] = {} if settings.strip_metadata else im.info.get("_tiff_tags", {})
-        kwargs.update(compression="group4" if im.mode == "1" else "tiff_adobe_deflate", dpi=dpi)
-    if fmt == "jpeg":
-        # Pillow underestimates the optimized 4:4:4 buffer for detailed photos.
-        # Scope the larger buffer to this encode, including concurrent API callers.
-        with JPEG_BUFFER_LOCK:
-            previous = ImageFile.MAXBLOCK
-            try:
-                ImageFile.MAXBLOCK = max(previous, im.width * im.height * 4)
-                im.save(stream, "JPEG", **kwargs)
-            finally:
-                ImageFile.MAXBLOCK = previous
-    else:
-        im.save(stream, format={"tiff": "TIFF"}.get(fmt, fmt.upper()), **kwargs)
-    data = stream.getvalue()
+        elif fmt == "avif":
+            # Pillow exposes one quality setting for color and alpha. Keep genuine
+            # alpha lossless, while dropping a fully opaque channel (e.g. screenshots).
+            if "A" in im.getbands():
+                if _has_transparent_pixels(im):
+                    quality = 100
+                else:
+                    converted_im = im.convert("L" if im.mode == "LA" else "RGB")
+                    im = converted_im
+            kwargs.update(quality=quality, speed=6, subsampling="4:4:4", max_threads=2)
+        elif fmt == "tiff":
+            kwargs["tiffinfo"] = (
+                {} if settings.strip_metadata else source_im.info.get("_tiff_tags", {})
+            )
+            kwargs.update(
+                compression="group4" if im.mode == "1" else "tiff_adobe_deflate", dpi=dpi
+            )
+        if fmt == "jpeg":
+            # Pillow underestimates the optimized 4:4:4 buffer for detailed photos.
+            # Scope the larger buffer to this encode, including concurrent API callers.
+            with JPEG_BUFFER_LOCK:
+                previous = ImageFile.MAXBLOCK
+                try:
+                    ImageFile.MAXBLOCK = max(previous, im.width * im.height * 4)
+                    im.save(stream, "JPEG", **kwargs)
+                finally:
+                    ImageFile.MAXBLOCK = previous
+        else:
+            im.save(stream, format={"tiff": "TIFF"}.get(fmt, fmt.upper()), **kwargs)
+        data = stream.getvalue()
+    finally:
+        if converted_im is not None:
+            converted_im.close()
     if fmt == "png" and optimize_png:
         optimized = oxipng.optimize_from_memory(data, level=1, optimize_alpha=False, timeout=3)
         if len(optimized) < len(data):
@@ -488,6 +532,8 @@ def _compress_multipage_tiff(asset: Asset, settings: Settings, cancel) -> Encode
                             settings.target_dpi * inches[1] / im.height,
                         )
                         if settings.mode == "dpi"
+                        else min(1.0, settings.max_edge / max(im.size))
+                        if settings.mode == "quality" and settings.max_edge is not None
                         else scale
                     )
                     size = tuple(max(1, math.floor(v * factor + 1e-7)) for v in im.size)
@@ -565,7 +611,11 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
     im, notes = load_image(asset)
     resized_cache = None
     try:
-        if asset.dpi_x is None and settings.print_width_mm is None:
+        if (
+            asset.dpi_x is None
+            and settings.print_width_mm is None
+            and settings.mode != "quality"
+        ):
             notes.append(
                 tr(
                     "원본 DPI 정보 없음: {0:g} DPI를 인쇄 크기의 기준으로 가정했습니다.",
@@ -580,6 +630,12 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
                 settings.target_dpi * inches[0] / im.width,
                 settings.target_dpi * inches[1] / im.height,
             )
+        elif (
+            settings.mode == "quality"
+            and asset.edits.width is None
+            and settings.max_edge is not None
+        ):
+            max_scale = min(1.0, settings.max_edge / max(im.width, im.height))
         lossy = fmt in {"jpeg", "avif"} or (fmt == "webp" and settings.content == "photo")
         # A byte budget is independent of target DPI and presets. Search down to
         # the smallest representable image; effective DPI follows pixel count.
@@ -612,7 +668,7 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
                 details=f"{fmt.upper()} · {tr('사진 압축') if lossy else tr('무손실')}",
             )
 
-        alpha_avif = fmt == "avif" and "A" in im.getbands()
+        alpha_avif = fmt == "avif" and _has_transparent_pixels(im)
         floor = 100 if alpha_avif else settings.min_quality if lossy else settings.quality
         result = candidate(
             max_scale, floor if settings.mode == "size" else 100 if alpha_avif else settings.quality
@@ -625,7 +681,7 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
             and original_format == fmt
             and (result.width, result.height) == (asset.width, asset.height)
             and settings.print_width_mm is None
-            and settings.mode in {"original", "size"}
+            and settings.mode in {"original", "size", "quality"}
             and asset.size_bytes <= result.size_bytes
             and (settings.mode != "size" or asset.size_bytes <= settings.max_bytes)
         ):
@@ -675,7 +731,7 @@ def _compress_image_frame(asset: Asset, settings: Settings, cancel: Event | None
                 result.details += (
                     tr(" · 원본 해상도 유지") if lossy else tr(" · 원본 해상도, 무손실")
                 )
-        if min(result.dpi_x, result.dpi_y) < 299.5:
+        if settings.mode != "quality" and min(result.dpi_x, result.dpi_y) < 299.5:
             result.warnings.append(
                 tr("출력 해상도가 300 DPI 미만입니다. 인쇄 크기와 제출 기준을 확인하세요.")
             )
@@ -715,13 +771,33 @@ def quick_estimate(asset: Asset, settings: Settings) -> tuple[float | None, int,
     estimated_bytes = asset.size_bytes * width * height / max(1, asset.width * asset.height)
     if settings.mode == "dpi" and asset.edits.width is None:
         ratio = min(1.0, settings.target_dpi / dpi)
+    elif settings.mode == "quality" and asset.edits.width is None and settings.max_edge is not None:
+        ratio = min(1.0, settings.max_edge / max(1, width, height))
     elif settings.mode == "size":
         ratio = min(1.0, math.sqrt(settings.max_bytes / max(1, estimated_bytes)))
     else:
         ratio = 1.0
+    size = int(estimated_bytes * ratio * ratio)
+    if settings.mode == "quality":
+        fmt = select_format(asset, settings)
+        lossy = fmt in {"jpeg", "avif"} or (fmt == "webp" and settings.content == "photo")
+        if lossy:
+            q_factor = max(0.2, min(1.0, (settings.quality / 100) ** 2))
+            if asset.format in {"PNG", "BMP", "TIFF"}:
+                q_factor *= 0.25
+            elif fmt in {"webp", "avif"} and asset.format == "JPEG":
+                q_factor *= 0.65
+            size = max(1024, int(size * q_factor))
+            if (
+                ratio == 1.0
+                and fmt == asset.format.lower().replace("jpg", "jpeg")
+                and not settings.strip_metadata
+                and not asset.edits.active
+            ):
+                size = min(size, asset.size_bytes)
     return (
         dpi * ratio,
-        int(estimated_bytes * ratio * ratio),
+        size,
         tr("빠른 추정 · 원본 용량 기준"),
     )
 
@@ -734,10 +810,8 @@ def preview_source(asset: Asset, edge: int = 900) -> tuple[bytes, bytes]:
         im, _ = load_image(asset)
         try:
             im.thumbnail((edge, edge), Image.Resampling.LANCZOS, reducing_gap=2.0)
-            stream = io.BytesIO()
-            im.convert("RGBA" if "A" in im.getbands() else "RGB").save(stream, "PNG")
             # A scaled preview is not a full-detail compression sample.
-            return stream.getvalue(), b""
+            return _preview_png(im), b""
         finally:
             im.close()
     with Image.open(asset.path) as source:
@@ -768,11 +842,13 @@ def sample_estimate(asset: Asset, settings: Settings, sample: bytes, cancel=None
     Sampling is deliberately approximate: it never writes an output or replaces
     the actual-byte check in compress_image. Full calculation stays user initiated.
     """
-    if not sample or asset.is_pdf or settings.mode != "size":
+    if not sample or asset.is_pdf or settings.mode not in {"size", "quality", "dpi"}:
         return quick_estimate(asset, settings)
     fmt = select_format(asset, settings)
+    same_format = fmt == asset.format.lower().replace("jpg", "jpeg")
     if (
-        fmt == asset.format.lower().replace("jpg", "jpeg")
+        settings.mode == "size"
+        and same_format
         and not settings.strip_metadata
         and not asset.edits.active
         and asset.size_bytes <= settings.max_bytes
@@ -781,30 +857,50 @@ def sample_estimate(asset: Asset, settings: Settings, sample: bytes, cancel=None
         return dpi, asset.size_bytes, tr("빠른 추정 · 원본이 이미 상한 이내")
     with Image.open(io.BytesIO(sample)) as im:
         im.load()
+        width_in, height_in = asset.inches(settings)
+        source_dpi = min(asset.width / width_in, asset.height / height_in)
         # Carry the source ICC length separately when actual output is calculated.
         ratio = asset.width * asset.height / (im.width * im.height)
-        floor = settings.min_quality
+        quality = settings.min_quality if settings.mode == "size" else settings.quality
 
         def candidate(scale):
             check_cancel(cancel)
             size = max(1, round(im.width * scale)), max(1, round(im.height * scale))
             resized = resize_to(im, size)
             try:
-                data = encode_pixels(resized, fmt, floor, (72, 72), settings, optimize_png=False)
+                data = encode_pixels(resized, fmt, quality, (72, 72), settings, optimize_png=False)
                 return Encoded(data, EXTENSIONS[fmt], *size)
             finally:
                 if resized is not im:
                     resized.close()
 
         minimum = candidate(1 / max(im.size)).size_bytes
-        budget = max(minimum + 1, round((settings.max_bytes - minimum) / ratio + minimum))
-        best, scale = fit_scale(candidate, candidate(1), budget, 1 / max(im.size))
-        width_in, height_in = asset.inches(settings)
-        dpi = min(asset.width / width_in, asset.height / height_in) * scale
-        predicted = round(max(0, best.size_bytes - minimum) * ratio + minimum)
+        if settings.mode == "size":
+            budget = max(minimum + 1, round((settings.max_bytes - minimum) / ratio + minimum))
+            best, scale = fit_scale(candidate, candidate(1), budget, 1 / max(im.size))
+            predicted = min(settings.max_bytes, round(max(0, best.size_bytes - minimum) * ratio + minimum))
+        else:
+            if settings.mode == "dpi" and asset.edits.width is None:
+                scale = min(1.0, settings.target_dpi / source_dpi)
+            elif settings.mode == "quality" and asset.edits.width is None and settings.max_edge is not None:
+                scale = min(1.0, settings.max_edge / max(asset.width, asset.height))
+            else:
+                scale = 1.0
+            trial = candidate(scale)
+            target_pixels = max(1, round(asset.width * scale)) * max(1, round(asset.height * scale))
+            pixel_ratio = target_pixels / max(1, trial.width * trial.height)
+            predicted = round(max(0, trial.size_bytes - minimum) * pixel_ratio + minimum)
+            if (
+                settings.mode == "quality"
+                and scale == 1.0
+                and same_format
+                and not settings.strip_metadata
+                and not asset.edits.active
+            ):
+                predicted = min(predicted, asset.size_bytes)
         return (
-            dpi,
-            min(settings.max_bytes, predicted),
+            source_dpi * scale,
+            predicted,
             tr("빠른 추정 · 이미지 표본 기준, 실제 결과와 차이 가능"),
         )
 
@@ -820,15 +916,8 @@ def thumbnail(asset: Asset, edge: int = 1000) -> bytes:
         # Pillow uses JPEG draft/shrink-on-load before decoding. Transpose only
         # the thumbnail, avoiding two full-resolution copies of the original.
         source.thumbnail((edge, edge), Image.Resampling.LANCZOS, reducing_gap=2.0)
-        im = ImageOps.exif_transpose(source)
-        if im.mode not in {"RGB", "RGBA", "L"}:
-            converted = im.convert("RGBA" if asset.has_alpha else "RGB")
-            im.close()
-            im = converted
-        stream = io.BytesIO()
-        im.save(stream, "PNG", compress_level=1)
-        im.close()
-        return stream.getvalue()
+        with ImageOps.exif_transpose(source) as oriented:
+            return _preview_png(oriented)
 
 
 def preview_encoded(result: Encoded, edge: int = 1000) -> bytes:

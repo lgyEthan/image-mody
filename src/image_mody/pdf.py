@@ -412,14 +412,21 @@ def _pdf_candidate(
                 else:
                     # The PDF maps the image to a unit square, so axes can be
                     # sampled independently without changing its rendered shape.
-                    size = (
-                        (
+                    if dpi_limit and "/SMask" not in obj:
+                        size = (
                             max(1, min(width, math.ceil(dpi_limit * entry.width_in - 1e-7))),
                             max(1, min(height, math.ceil(dpi_limit * entry.height_in - 1e-7))),
                         )
-                        if dpi_limit and "/SMask" not in obj
-                        else (width, height)
-                    )
+                    elif (
+                        settings.mode == "quality"
+                        and settings.max_edge is not None
+                        and "/SMask" not in obj
+                        and max(width, height) > settings.max_edge
+                    ):
+                        factor = settings.max_edge / max(width, height)
+                        size = (max(1, round(width * factor)), max(1, round(height * factor)))
+                    else:
+                        size = (width, height)
                     resized = None
                     cached = False
                     try:
@@ -478,7 +485,7 @@ def _pdf_candidate(
                 )
             )
         low, high = (min(dpi_values), max(dpi_values)) if dpi_values else (None, None)
-        if low is not None and low < 299.5:
+        if settings.mode != "quality" and low is not None and low < 299.5:
             notes.append(
                 tr(
                     "일부 이미지가 300 DPI 미만입니다. 원본에 이미 저해상도 이미지가 포함됐을 수 있습니다."
@@ -531,12 +538,39 @@ def compress_pdf(source: Path | bytes, settings: Settings, cancel: Event | None 
         if original.size_bytes <= settings.max_bytes:
             original.details += tr(" · 무손실 최적화로 목표 충족")
             return original
-        max_dpi = min(original.dpi_y or 9600, 9600)
+        # Use only resizable, eligible images to bound the search range so a
+        # tiny protected/masked high-DPI icon cannot starve real photos.
+        allow_mask = settings.content == "photo"
+        eligible_entries = [
+            entry
+            for key, entry in workspace.images.items()
+            if key not in workspace.protected
+            and _eligible(entry.obj, allow_soft_mask=allow_mask)
+        ]
+        resizable_dpis = [
+            max(int(entry.obj.Width) / entry.width_in, int(entry.obj.Height) / entry.height_in)
+            for entry in eligible_entries
+            if "/SMask" not in entry.obj
+        ]
+        max_dpi = min(
+            max(resizable_dpis) if resizable_dpis else (original.dpi_y or 9600),
+            9600,
+        )
         full = candidate(max_dpi, settings.min_quality)
+        if not resizable_dpis:
+            full.target_met = full.size_bytes <= settings.max_bytes
+            if not full.target_met:
+                full.warnings.append(
+                    tr(
+                        "이미지를 최소 픽셀까지 줄여도 텍스트·벡터·보존 이미지·문서 구조가 용량 상한보다 큽니다. 용량 상한을 늘려주세요."
+                    )
+                )
+            return full
         maximum_pixels = max(
             (
                 max(int(entry.obj.Width), int(entry.obj.Height))
-                for entry in workspace.images.values()
+                for entry in eligible_entries
+                if "/SMask" not in entry.obj
             ),
             default=1,
         )

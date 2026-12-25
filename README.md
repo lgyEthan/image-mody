@@ -42,13 +42,13 @@ Choose **설정…** (Settings) in the toolbar to switch between Korean and Engl
 ## Compress files
 
 1. Drop in your files or use **파일 추가** (Add files) or **폴더 추가** (Add folder). Common inputs include JPEG, PNG, HEIC, TIFF, BMP, WebP, AVIF, and PDF.
-2. Choose **파일 압축** (Compress files). Use **DPI 지정** to change resolution while keeping the print size, or **최대 파일 크기** to set a size limit for each output. In size-limit mode, Image Mody adjusts quality and resolution together.
-3. Select a file to see an estimate. Choose **시험 압축** (Trial Compression) to test the current settings before applying them.
-4. Select the files you want to change and click **선택에 압축 적용** (Apply Compression). Choose **내보내기…** (Export) when the job is ready. For a batch, pick a folder and set the individual names together.
+2. Choose **파일 압축** (Compress files). Use **화질 프리셋** (Quality Preset: Low / Medium / High) for everyday photos and screenshots, **DPI 지정** to change resolution while keeping the print size, or **최대 파일 크기** to set a size limit for each output. Pick the output format directly in the sidebar (**원본 유지 (자동)**, JPEG, WebP, PNG, AVIF, or TIFF).
+3. Select a file to inspect the estimated size and savings, or run **시험 압축** (Trial Compression) to verify the exact output.
+4. For multiple files, all items are checked by default so you can preview individual files without losing the batch selection. Click **N개 압축 저장…** (Compress & Save) directly to save the checked files to a folder, or click **적용** (Apply) first to preview and chain steps. Enable **저장 시 파일명 편집** (Edit output names) when you want to rename outputs before saving.
 
 For PDFs, **이미지 DPI…** shows the effective resolution of each placed image. Use **PDF · 페이지를 이미지로** to make each page a single sRGB image at the chosen DPI. Text, links, and forms become part of the picture.
 
-The default quality preset is **균형** (Balanced). Output format and metadata options are under **고급 설정** (Advanced settings). Files stay on your device throughout.
+The default mode is **화질 프리셋 · 중화질** (Medium quality, 2,048 px max edge). Metadata and encoder details are under **고급 설정** (Advanced settings). Files stay on your device throughout.
 
 ## Edit a photo
 

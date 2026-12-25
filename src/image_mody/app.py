@@ -60,9 +60,17 @@ from PySide6.QtWidgets import (
 from . import __version__
 from .controls import SettingComboBox, SettingDoubleSpinBox, SettingSpinBox
 from .file_table import FileTable
-from .imaging import INPUT_EXTENSIONS, quick_estimate
+from .imaging import INPUT_EXTENSIONS, quick_estimate, select_format
 from .language import current_language, set_language, tr
-from .models import Asset, CompressionError, Encoded, Settings, TrialCache, human_bytes
+from .models import (
+    QUALITY_PRESETS,
+    Asset,
+    CompressionError,
+    Encoded,
+    Settings,
+    TrialCache,
+    human_bytes,
+)
 from .service import check_destination, validate_workflow, working_extension
 from .theme import configure_theme
 from .workers import CanvasPageWorker, Estimator, Exporter, Loader, Previewer, SampleEstimator
@@ -74,6 +82,15 @@ def label(text: str, name: str = "", wrap: bool = False) -> QLabel:
     widget.setObjectName(name)
     widget.setWordWrap(wrap)
     return widget
+
+
+def delta_label(before: int, after: int) -> str:
+    if before <= 0:
+        return ""
+    pct = (after - before) / before * 100
+    if abs(pct) < 0.5:
+        return tr("원본 동일") if after == before else "0%"
+    return f"{pct:+.0f}%"
 
 
 def app_icon() -> QIcon:
@@ -180,6 +197,7 @@ class MainWindow(QMainWindow):
         self.trial_directory = tempfile.TemporaryDirectory(prefix="image-mody-preview-")
         self.revision = 0
         self.closing = False
+        self.quality_level = "medium"
         self.file_drawer_open = None
         self.preview_mode = 1
         self.result_view = None
@@ -200,6 +218,7 @@ class MainWindow(QMainWindow):
         self._build_menus()
         self._connect()
         self._preset_changed()
+        self._quality_level_changed("medium")
 
     def _build(self):
         root = QWidget()
@@ -257,9 +276,36 @@ class MainWindow(QMainWindow):
         controls.setSpacing(10)
         controls.addWidget(label(tr("크기 조절"), "section"))
         self.mode = SettingComboBox()
+        self.mode.addItem(tr("화질 프리셋"), "quality")
         self.mode.addItem(tr("DPI 지정"), "dpi")
         self.mode.addItem(tr("최대 파일 크기"), "size")
         controls.addWidget(self.mode)
+        self.quality_preset_panel = QWidget()
+        q_layout = QVBoxLayout(self.quality_preset_panel)
+        q_layout.setContentsMargins(0, 0, 0, 0)
+        q_layout.setSpacing(6)
+        q_row = QHBoxLayout()
+        q_row.setContentsMargins(0, 0, 0, 0)
+        q_row.setSpacing(4)
+        self.quality_group = QButtonGroup(self.quality_preset_panel)
+        self.quality_buttons = {}
+        for key, title, tip in (
+            ("low", tr("저화질"), tr("긴 변 최대 1280 px · 품질 72 · 빠른 전송/최소 용량")),
+            ("medium", tr("중화질"), tr("긴 변 최대 2048 px · 품질 82 · 카톡·웹·문서 표준")),
+            ("high", tr("고화질"), tr("원본 해상도 유지 · 품질 88 · 보관·고화질 공유")),
+        ):
+            button = QPushButton(title)
+            button.setObjectName("qualityLevel")
+            button.setCheckable(True)
+            button.setToolTip(tip)
+            self.quality_group.addButton(button)
+            self.quality_buttons[key] = button
+            q_row.addWidget(button, 1)
+        self.quality_buttons[self.quality_level].setChecked(True)
+        q_layout.addLayout(q_row)
+        self.quality_preset_hint = label("", "caption", True)
+        q_layout.addWidget(self.quality_preset_hint)
+        controls.addWidget(self.quality_preset_panel)
         self.target_form = QFormLayout()
         self.target_form.setVerticalSpacing(10)
         self.dpi = SettingSpinBox()
@@ -286,19 +332,23 @@ class MainWindow(QMainWindow):
             tr("페이지 이미지 방식은 텍스트·링크·양식을 화면에 보이는 sRGB 이미지로 변환합니다.")
         )
         controls.addWidget(self.pdf_style)
-        controls.addSpacing(14)
-        controls.addWidget(label(tr("품질"), "section"))
+        controls.addSpacing(10)
+        self.format_section = label(tr("파일 형식"), "section")
+        controls.addWidget(self.format_section)
         self.format = SettingComboBox()
         for text, value in (
-            (tr("자동"), "auto"),
-            ("JPEG", "jpeg"),
-            ("PNG", "png"),
-            ("WebP", "webp"),
-            ("AVIF", "avif"),
-            ("TIFF", "tiff"),
+            (tr("원본 유지 (자동)"), "auto"),
+            ("JPEG (.jpg)", "jpeg"),
+            ("WebP (.webp)", "webp"),
+            ("PNG (.png)", "png"),
+            ("AVIF (.avif)", "avif"),
+            ("TIFF (.tif)", "tiff"),
         ):
             self.format.addItem(text, value)
         self.format.setToolTip(tr("기존 PDF는 PDF로 저장합니다."))
+        controls.addWidget(self.format)
+        self.preset_section = label(tr("품질"), "section")
+        controls.addWidget(self.preset_section)
         self.preset = SettingComboBox()
         self.preset.addItems([tr("사진 · 인쇄"), tr("도표 · 인쇄"), tr("균형"), tr("작은 파일")])
         self.preset.setCurrentIndex(2)
@@ -307,7 +357,7 @@ class MainWindow(QMainWindow):
         self.artwork.setToolTip(
             tr("손실 코덱을 사용하지 않습니다. 해상도를 낮추면 세부 정보는 줄어듭니다.")
         )
-        controls.addSpacing(14)
+        controls.addSpacing(10)
         self.advanced_toggle = QPushButton(tr("›  고급 설정"))
         self.advanced_toggle.setObjectName("subtle")
         self.advanced_toggle.setCheckable(True)
@@ -324,6 +374,14 @@ class MainWindow(QMainWindow):
             )
         )
         advanced_layout.addWidget(self.strip_metadata)
+        self.max_edge = SettingSpinBox()
+        self.max_edge.setRange(0, 30000)
+        self.max_edge.setSpecialValueText(tr("원본 크기"))
+        self.max_edge.setSuffix(" px")
+        self.max_edge.setValue(2048)
+        self.max_edge.setToolTip(
+            tr("이미지의 가로·세로 중 긴 변을 이 픽셀 이하로 줄입니다. 원본보다 작을 때만 적용합니다.")
+        )
         self.print_width = SettingDoubleSpinBox()
         self.print_width.setRange(0, 10000)
         self.print_width.setSpecialValueText(tr("원본 기준"))
@@ -345,7 +403,7 @@ class MainWindow(QMainWindow):
         self.advanced_form = QFormLayout()
         self.advanced_form.setVerticalSpacing(10)
         for text, widget in (
-            (tr("파일 형식"), self.format),
+            (tr("긴 변 제한"), self.max_edge),
             (tr("인쇄 너비"), self.print_width),
             (tr("기본 DPI"), self.reference),
             (tr("압축 품질"), self.quality),
@@ -463,18 +521,25 @@ class MainWindow(QMainWindow):
         actions = QHBoxLayout()
         self.up, self.down = QPushButton("↑"), QPushButton("↓")
         self.remove = QPushButton(tr("선택 제거"))
-        self.select_all = QPushButton(tr("모두 선택"))
-        self.select_all.clicked.connect(self.table.selectAll)
-        for button in (self.up, self.down, self.remove, self.select_all):
+        self.select_all = QPushButton(tr("전체 선택"))
+        self.select_all.clicked.connect(lambda: self._set_all_checked(True))
+        self.deselect_all = QPushButton(tr("선택 해제"))
+        self.deselect_all.clicked.connect(lambda: self._set_all_checked(False))
+        for button in (self.up, self.down, self.remove, self.select_all, self.deselect_all):
             button.setObjectName("subtle")
             actions.addWidget(button)
+        self.rename_batch = QCheckBox(tr("저장 시 파일명 편집"))
+        self.rename_batch.setToolTip(
+            tr("켜면 여러 파일을 저장하기 전에 각 파일 이름을 직접 수정할 수 있습니다.")
+        )
+        actions.addWidget(self.rename_batch)
         self.up.setToolTip(tr("PDF로 합치기 순서를 위로 이동"))
         self.down.setToolTip(tr("PDF로 합치기 순서를 아래로 이동"))
         actions.addStretch()
         self.total = label(tr("항목 없음"), "caption")
         actions.addWidget(self.total)
         queue_layout.addLayout(actions)
-        self.queue_card.setMinimumHeight(110)
+        self.queue_card.setMinimumHeight(130)
 
         self.inspector = QFrame()
         self.inspector.setObjectName("inspector")
@@ -556,7 +621,7 @@ class MainWindow(QMainWindow):
         body.addWidget(self.queue_card)
         body.setStretchFactor(0, 1)
         body.setStretchFactor(1, 0)
-        body.setSizes([500, 156])
+        body.setSizes([460, 210])
         self.queue_card.hide()
         main.addWidget(body, 1)
 
@@ -657,11 +722,17 @@ class MainWindow(QMainWindow):
         self.down.clicked.connect(lambda: self._move(1))
         self.show_log.clicked.connect(lambda: self.log.setVisible(not self.log.isVisible()))
         self.preset.currentIndexChanged.connect(self._preset_changed)
+        for key, button in self.quality_buttons.items():
+            button.toggled.connect(
+                lambda checked, value=key: self._quality_level_changed(value) if checked else None
+            )
         self.table.itemSelectionChanged.connect(self._settings_changed)
+        self.table.itemChanged.connect(self._table_item_changed)
         for widget in (self.operation, self.mode, self.format, self.jpeg_engine, self.pdf_style):
             widget.currentIndexChanged.connect(self._settings_changed)
         for widget in (
             self.dpi,
+            self.max_edge,
             self.max_mib,
             self.reference,
             self.print_width,
@@ -720,11 +791,21 @@ class MainWindow(QMainWindow):
 
     def _rebuild_language(self, language):
         combos = ("operation", "mode", "pdf_style", "format", "preset", "jpeg_engine")
-        numbers = ("dpi", "max_mib", "print_width", "reference", "quality", "min_quality")
-        toggles = ("artwork", "strip_metadata", "advanced_toggle")
+        numbers = (
+            "dpi",
+            "max_edge",
+            "max_mib",
+            "print_width",
+            "reference",
+            "quality",
+            "min_quality",
+        )
+        toggles = ("artwork", "strip_metadata", "advanced_toggle", "rename_batch")
         indices = {name: getattr(self, name).currentIndex() for name in combos}
         values = {name: getattr(self, name).value() for name in numbers}
         checked = {name: getattr(self, name).isChecked() for name in toggles}
+        quality_level = self.quality_level
+        checked_paths = {self.assets[row].path for row in self._checked_rows()}
         current_row = self.table.currentRow()
         selected = [index.row() for index in self.table.selectionModel().selectedRows()]
         widths = self.table.horizontalHeader().saveState()
@@ -733,7 +814,13 @@ class MainWindow(QMainWindow):
         log_open = self.log.isVisible()
 
         self.debounce.stop()
-        for worker in (self.previewer, self.sampler, self.estimator, self.applied_worker):
+        for worker in (
+            self.previewer,
+            self.sampler,
+            self.estimator,
+            self.applied_worker,
+            self.page_worker,
+        ):
             if worker:
                 worker.cancel.set()
         self.trial_cache = None
@@ -751,6 +838,7 @@ class MainWindow(QMainWindow):
         set_language(language)
         for action, title in self.menu_labels:
             action.setText(tr(title))
+        self.quality_level = quality_level
         self._build()
         for name, index in indices.items():
             getattr(self, name).setCurrentIndex(index)
@@ -758,8 +846,9 @@ class MainWindow(QMainWindow):
             getattr(self, name).setValue(value)
         for name, value in checked.items():
             getattr(self, name).setChecked(value)
+        self.quality_buttons[quality_level].setChecked(True)
         for asset in assets:
-            self._asset_loaded(asset)
+            self._asset_loaded(asset, checked=asset.path in checked_paths)
 
         self.table.clearSelection()
         selection_mode = QItemSelectionModel.SelectionFlag
@@ -821,9 +910,11 @@ class MainWindow(QMainWindow):
         dialog.exec()
 
     def settings(self) -> Settings:
+        mode = self.mode.currentData()
         settings = Settings(
-            mode=self.mode.currentData(),
+            mode=mode,
             target_dpi=self.dpi.value(),
+            max_edge=(self.max_edge.value() or None) if mode == "quality" else None,
             max_bytes=round(self.max_mib.value() * 1_000_000),
             quality=self.quality.value(),
             min_quality=self.min_quality.value(),
@@ -836,11 +927,34 @@ class MainWindow(QMainWindow):
             jpeg_engine=self.jpeg_engine.currentData(),
             strip_metadata=self.strip_metadata.isChecked(),
             rasterize_pdf=bool(self.pdf_style.currentData())
-            and self.mode.currentData() == "dpi"
+            and mode == "dpi"
             and self.operation.currentIndex() == 0,
         )
         settings.validate()
         return settings
+
+    def _quality_level_changed(self, level: str):
+        self.quality_level = level
+        edge, quality = QUALITY_PRESETS[level]
+        for widget, value in (
+            (self.max_edge, edge or 0),
+            (self.quality, quality),
+        ):
+            widget.blockSignals(True)
+            widget.setValue(value)
+            widget.blockSignals(False)
+        self.artwork.blockSignals(True)
+        self.artwork.setChecked(False)
+        self.artwork.blockSignals(False)
+        self.jpeg_engine.blockSignals(True)
+        self.jpeg_engine.setCurrentIndex(self.jpeg_engine.findData("jpegli"))
+        self.jpeg_engine.blockSignals(False)
+        button = self.quality_buttons[level]
+        if not button.isChecked():
+            button.blockSignals(True)
+            button.setChecked(True)
+            button.blockSignals(False)
+        self._settings_changed()
 
     def _preset_changed(self):
         presets = [
@@ -855,12 +969,47 @@ class MainWindow(QMainWindow):
             (self.quality, quality),
             (self.min_quality, minimum),
         ):
+            widget.blockSignals(True)
             widget.setValue(value)
+            widget.blockSignals(False)
+        self.artwork.blockSignals(True)
         self.artwork.setChecked(artwork)
+        self.artwork.blockSignals(False)
+        self.jpeg_engine.blockSignals(True)
         self.jpeg_engine.setCurrentIndex(self.jpeg_engine.findData(engine))
+        self.jpeg_engine.blockSignals(False)
         if artwork and self.format.currentData() in {"jpeg", "avif"}:
+            self.format.blockSignals(True)
             self.format.setCurrentIndex(0)
+            self.format.blockSignals(False)
         self._settings_changed()
+
+    def _quality_hint_text(self) -> str:
+        edge = self.max_edge.value() or None
+        quality = self.quality.value()
+        hints = {
+            QUALITY_PRESETS["low"]: tr("긴 변 최대 1,280 px · 빠른 전송·최소 용량"),
+            QUALITY_PRESETS["medium"]: tr("긴 변 최대 2,048 px · 카톡·웹·문서 표준"),
+            QUALITY_PRESETS["high"]: tr("원본 해상도 유지 · 화질 손실 최소화"),
+        }
+        if (edge, quality) in hints:
+            return hints[(edge, quality)]
+        if edge is None:
+            return tr("원본 해상도 유지 · 품질 {0}", quality)
+        return tr("긴 변 최대 {0:,} px · 품질 {1}", edge, quality)
+
+    @staticmethod
+    def _quality_target_pixels(asset: Asset, settings: Settings) -> tuple[int, int]:
+        w, h = asset.pixel_size
+        if (
+            settings.mode == "quality"
+            and asset.edits.width is None
+            and settings.max_edge is not None
+            and max(w, h) > settings.max_edge
+        ):
+            scale = settings.max_edge / max(w, h)
+            return max(1, int(w * scale + 1e-7)), max(1, int(h * scale + 1e-7))
+        return w, h
 
     def _settings_changed(self):
         self.revision += 1
@@ -873,17 +1022,28 @@ class MainWindow(QMainWindow):
         for index, button in enumerate(self.navigation):
             button.setChecked(index == operation)
         self.compression_panel.setVisible(not printing)
+        self.format_section.setVisible(not merge)
+        self.format.setVisible(not merge)
         self.format.setEnabled(not merge)
-        is_size = self.mode.currentData() == "size"
+        mode = self.mode.currentData()
+        is_quality, is_dpi, is_size = mode == "quality", mode == "dpi", mode == "size"
+        self.quality_preset_panel.setVisible(is_quality)
+        self.quality_preset_hint.setText(self._quality_hint_text())
+        self.preset_section.setVisible(not is_quality)
+        self.preset.setVisible(not is_quality)
         self.pdf_style.setVisible(
             operation == 0
-            and not is_size
+            and is_dpi
             and any(self._is_pdf_output(item) for item in self.assets)
         )
-        self.target_form.setRowVisible(self.dpi, not is_size)
+        self.target_form.setRowVisible(self.dpi, is_dpi)
         self.target_form.setRowVisible(self.max_mib, is_size)
+        self.advanced_form.setRowVisible(self.max_edge, is_quality)
+        self.advanced_form.setRowVisible(self.print_width, not is_quality)
+        self.advanced_form.setRowVisible(self.reference, not is_quality)
         self.advanced_form.setRowVisible(self.quality, not is_size and not self.artwork.isChecked())
         self.advanced_form.setRowVisible(self.min_quality, is_size and not self.artwork.isChecked())
+        self.mode_help.setVisible(not is_quality)
         self.mode_help.setText(
             tr("해상도와 품질을 자동으로 조절합니다.")
             if is_size
@@ -891,47 +1051,34 @@ class MainWindow(QMainWindow):
         )
         self.quality.setEnabled(not self.artwork.isChecked())
         # Invalidate all previous measurements when settings or selection change.
+        self.table.blockSignals(True)
         for row in range(self.table.rowCount()):
             self.table.item(row, 4).setText("—")
             if self.table.item(row, 5).text() in {tr("계산 완료"), tr("용량 미달")}:
                 self.table.item(row, 5).setText(self._asset_status(self.assets[row]))
+        self.table.blockSignals(False)
         asset = self.selected_asset()
         layout = asset.print_layout if asset else None
         self._refresh_pdf_info()
-        self.export_button.setEnabled(self._can_export())
         self.print_button.setVisible(printing and bool(asset))
         self.print_summary.setVisible(self.print_button.isVisibleTo(self) and bool(layout))
         self.print_summary.setText(self._paper_label(layout) if layout else "")
         self.measure_button.setVisible(not printing)
-        self.edit_button.setEnabled(
-            self._editable(asset) and not self.loaders and not self.exporter
-        )
-        self.print_button.setEnabled(
-            bool(asset and (asset.is_pdf or asset.frames == 1))
-            and not self.loaders
-            and not self.exporter
-        )
+        idle = not self.exporter and not self.loaders
+        self.edit_button.setEnabled(self._editable(asset) and idle)
+        self.print_button.setEnabled(bool(asset and (asset.is_pdf or asset.frames == 1)) and idle)
         self.edit_button.setToolTip(
             tr("선택한 사진을 편집합니다. 원본 파일은 유지됩니다.")
             if self._editable(asset)
             else tr("편집은 단일 8비트 이미지에서 사용할 수 있습니다.")
         )
-        self.apply_button.setVisible(bool(asset) and not printing)
-        selected = len(self.table.selectionModel().selectedRows())
-        self.apply_button.setText(
-            tr("병합 적용") if merge else
-            tr("{0}개 파일에 압축 적용", selected) if selected > 1 else tr("선택에 압축 적용")
-        )
-        self.apply_button.setEnabled(bool(asset and (merge or selected)) and not self.loaders and not self.exporter)
-        idle = not self.exporter and not self.loaders
         self.new_job.setVisible(bool(self.assets or self.history))
         self.new_job.setEnabled(bool(self.assets or self.history) and idle)
         self.reset_action.setEnabled(self.new_job.isEnabled())
-        self.export_button.setVisible(bool(asset))
-        self.export_action.setEnabled(self.export_button.isEnabled())
         self.preferences_button.setEnabled(idle)
         self.history_list.setEnabled(idle)
         self.measure_button.setEnabled(asset is not None and idle)
+        self._update_batch_controls()
         original = asset.original() if asset else None
         if original != self.preview_asset:
             self.preview_asset = original
@@ -962,6 +1109,8 @@ class MainWindow(QMainWindow):
                 self.metric_label.setText(
                     tr("상한 {0}", human_bytes(settings.max_bytes))
                     if is_size
+                    else self._quality_preset_title()
+                    if is_quality
                     else f"{settings.target_dpi:g} DPI"
                 )
                 self.estimate_title.setText(tr("최종 PDF 전체 예상"))
@@ -983,18 +1132,47 @@ class MainWindow(QMainWindow):
                 self.metric_label.setText(self._paper_label(layout))
                 self.estimate_title.setText(tr("인쇄 배치에 압축 적용"))
                 note = tr("‘시험 압축’으로 배치 후의 파일 크기와 DPI를 확인합니다.")
+            elif is_quality:
+                _, size, note = quick_estimate(asset, settings)
+                fmt = select_format(asset, settings).upper()
+                tw, th = self._quality_target_pixels(asset, settings)
+                delta = delta_label(asset.size_bytes, size)
+                self.metric_label.setText(
+                    tr("약 {0} ({1})", human_bytes(size), delta)
+                    if delta
+                    else tr("약 {0}", human_bytes(size))
+                )
+                self.estimate_title.setText(tr("선택 파일 예상"))
+                note = f"{fmt} · {tw:,} × {th:,} px · {note}"
             else:
                 dpi, size, note = quick_estimate(asset, settings)
+                delta = delta_label(asset.size_bytes, size)
                 self.metric_label.setText(
                     tr("약 {0:.0f} DPI", dpi) if dpi else tr("이미지 DPI 분석 필요")
                 )
                 self.estimate_title.setText(tr("선택 파일 예상"))
-                note += f" · {human_bytes(size)}"
+                note += f" · {human_bytes(size)}" + (f" ({delta})" if delta else "")
             self.estimate_detail.setText(note)
             if self._is_pdf_output(asset):
                 reference = tr("입력 {0}", human_bytes(asset.size_bytes))
             elif layout:
                 reference = tr("지정한 인쇄 크기를 유지합니다.")
+            elif is_quality:
+                if (
+                    not merge
+                    and asset.format == "PNG"
+                    and settings.output_format == "auto"
+                    and settings.content == "photo"
+                ):
+                    reference = tr(
+                        "PNG는 무손실로 유지됩니다. 용량을 더 줄이려면 파일 형식을 WebP 또는 JPEG로 선택하세요."
+                    )
+                else:
+                    reference = tr(
+                        "원본 {0} ({1:,} × {2:,} px)",
+                        human_bytes(asset.size_bytes),
+                        *asset.pixel_size,
+                    )
             elif settings.print_width_mm:
                 reference = tr("인쇄 너비 {0:g} mm 기준", settings.print_width_mm)
             elif asset.dpi_x:
@@ -1018,6 +1196,114 @@ class MainWindow(QMainWindow):
             self.debounce.start()
         except CompressionError as exc:
             self.estimate_detail.setText(str(exc))
+
+    def _quality_preset_title(self) -> str:
+        edge = self.max_edge.value() or None
+        quality = self.quality.value()
+        for key, title in (
+            ("low", tr("저화질")),
+            ("medium", tr("중화질")),
+            ("high", tr("고화질")),
+        ):
+            if QUALITY_PRESETS[key] == (edge, quality):
+                return title
+        return tr("사용자 화질")
+
+    def _checked_rows(self) -> list[int]:
+        return [
+            row
+            for row in range(len(self.assets))
+            if (item := self.table.item(row, 0)) is not None
+            and item.checkState() == Qt.CheckState.Checked
+        ]
+
+    def _target_rows(self) -> list[int]:
+        if len(self.assets) == 1:
+            return [0]
+        return self._checked_rows()
+
+    def _set_all_checked(self, checked: bool):
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        self.table.blockSignals(True)
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item is not None:
+                item.setCheckState(state)
+        self.table.blockSignals(False)
+        self._update_batch_controls()
+
+    def _table_item_changed(self, item):
+        if item is not None and item.column() == 0:
+            self._update_batch_controls()
+
+    def _update_batch_controls(self):
+        operation = self.operation.currentIndex()
+        merge, printing = operation == 1, operation == 2
+        idle = not self.exporter and not self.loaders
+        asset = self.selected_asset()
+        rows = self._target_rows()
+        count = len(rows)
+        self.apply_button.setVisible(bool(asset) and not printing)
+        if merge:
+            self.apply_button.setText(tr("병합 적용"))
+        elif len(self.assets) > 1:
+            if count == len(self.assets):
+                self.apply_button.setText(tr("전체 {0}개에 압축 적용", count))
+            else:
+                self.apply_button.setText(tr("{0}개 파일에 압축 적용", count))
+        else:
+            self.apply_button.setText(tr("선택에 압축 적용"))
+        self.apply_button.setEnabled(bool(asset and (merge or count)) and idle)
+        can_export = self._can_export()
+        self.export_button.setVisible(bool(asset))
+        self.export_button.setEnabled(can_export)
+        self.export_action.setEnabled(can_export)
+        if self.merge_settings or merge:
+            self.export_button.setText(tr("병합 PDF 저장…"))
+        elif operation == 0 and len(self.assets) > 1 and count > 1:
+            self.export_button.setText(tr("{0}개 압축 저장…", count))
+        else:
+            self.export_button.setText(tr("내보내기…"))
+        self._update_total_label()
+
+    def _update_total_label(self):
+        if not self.assets:
+            self.total.setText(tr("항목 없음"))
+            return
+        if len(self.assets) == 1 or self.operation.currentIndex() != 0:
+            self.total.setText(
+                tr("{0}개 항목 · {1}", len(self.assets), human_bytes(self.total_bytes))
+            )
+            return
+        rows = self._checked_rows()
+        if not rows:
+            self.total.setText(
+                tr("0/{0}개 선택됨 · {1}", len(self.assets), human_bytes(self.total_bytes))
+            )
+            return
+        before = sum(self.assets[r].size_bytes for r in rows)
+        try:
+            settings = self.settings()
+            if all(not self.assets[r].is_pdf for r in rows):
+                after = sum(quick_estimate(self.assets[r], settings)[1] for r in rows)
+                delta = delta_label(before, after)
+                suffix = f" ({delta})" if delta else ""
+                self.total.setText(
+                    tr(
+                        "{0}/{1}개 대상 · {2} → 약 {3}{4}",
+                        len(rows),
+                        len(self.assets),
+                        human_bytes(before),
+                        human_bytes(after),
+                        suffix,
+                    )
+                )
+                return
+        except CompressionError:
+            pass
+        self.total.setText(
+            tr("{0}/{1}개 대상 · {2}", len(rows), len(self.assets), human_bytes(before))
+        )
 
     @staticmethod
     def _is_pdf_output(asset):
@@ -1147,6 +1433,7 @@ class MainWindow(QMainWindow):
             return
         asset = self.selected_asset()
         path = asset.path if asset else None
+        checked_paths = {self.assets[row].path for row in self._checked_rows()}
         _, _, assets, self.merge_settings = self.history[index]
         self.history_index = index
         self.table.blockSignals(True)
@@ -1155,7 +1442,14 @@ class MainWindow(QMainWindow):
         self.asset_paths.clear()
         self.total_bytes = 0
         for restored in assets:
-            self._asset_loaded(restored)
+            self._asset_loaded(
+                restored,
+                checked=restored.path in checked_paths if checked_paths else True,
+            )
+            if restored.is_pdf and restored.original() in self.pdf_reports:
+                self.table.item(len(self.assets) - 1, 3).setText(
+                    self._pdf_dpi_label(restored).replace(" DPI", "")
+                )
         for row, restored in enumerate(assets):
             if restored.path == path:
                 self.table.selectRow(row)
@@ -1184,6 +1478,7 @@ class MainWindow(QMainWindow):
             widget.blockSignals(False)
         for widget, value in (
             (self.dpi, round(settings.target_dpi)),
+            (self.max_edge, settings.max_edge or 0),
             (self.max_mib, settings.max_bytes / 1_000_000),
             (self.quality, settings.quality),
             (self.min_quality, settings.min_quality),
@@ -1200,6 +1495,15 @@ class MainWindow(QMainWindow):
             widget.blockSignals(True)
             widget.setChecked(checked)
             widget.blockSignals(False)
+        if settings.mode == "quality":
+            for key, pair in QUALITY_PRESETS.items():
+                if pair == (settings.max_edge, settings.quality):
+                    self.quality_level = key
+                    button = self.quality_buttons[key]
+                    button.blockSignals(True)
+                    button.setChecked(True)
+                    button.blockSignals(False)
+                    break
 
     @staticmethod
     def _asset_status(asset):
@@ -1209,41 +1513,47 @@ class MainWindow(QMainWindow):
             return tr("인쇄 용지 적용됨")
         return tr("편집됨") if asset.edits.active else tr("대기")
 
-    def _apply(self):
+    def _apply(self, *, switch_preview: bool = True) -> bool:
         if self.loaders or self.exporter or not self.assets:
-            return
+            return False
         operation = self.operation.currentIndex()
         if operation == 2:
-            return
-        rows = sorted({index.row() for index in self.table.selectionModel().selectedRows()})
-        applied = self.assets if operation == 1 else [self.assets[row] for row in rows]
+            return False
+        rows = list(range(len(self.assets))) if operation == 1 else self._target_rows()
+        applied = [self.assets[row] for row in rows]
         if not applied:
-            return
+            return False
         try:
             settings = self.settings()
             for asset in applied:
                 validate_workflow(asset, settings)
         except CompressionError as exc:
             QMessageBox.warning(self, tr("설정 확인"), str(exc))
-            return
+            return False
         self._record("원본")
         if operation == 1:
             self.merge_settings = settings
             self._record("병합 적용")
         else:
+            self.table.blockSignals(True)
             for row in rows:
                 self.assets[row] = replace(self.assets[row], compression=settings)
                 self.table.item(row, 5).setText(self._asset_status(self.assets[row]))
+            self.table.blockSignals(False)
             target = (
                 f"{settings.max_bytes / 1_000_000:g} MB"
                 if settings.mode == "size"
+                else self._quality_preset_title()
+                if settings.mode == "quality"
                 else f"{settings.target_dpi:g} DPI"
             )
             self._record("압축 적용", target)
         self.result_error = None
         self._settings_changed()
-        self._set_preview_mode(1 if self.preview_mode == 0 else self.preview_mode)
+        if switch_preview:
+            self._set_preview_mode(1 if self.preview_mode == 0 else self.preview_mode)
         self.status.setText(tr("작업에 적용했습니다. 계속 수정하거나 내보내세요."))
+        return True
 
     def selected_asset(self) -> Asset | None:
         row = self.table.currentRow()
@@ -1352,8 +1662,8 @@ class MainWindow(QMainWindow):
     def _toggle_file_drawer(self, opened):
         self.file_drawer_open = opened
         self.queue_card.setVisible(opened and bool(self.assets))
-        if opened and self.workspace_splitter.sizes()[1] < 120:
-            self.workspace_splitter.setSizes([self.workspace_splitter.height() - 156, 156])
+        if opened and self.workspace_splitter.sizes()[1] < 140:
+            self.workspace_splitter.setSizes([self.workspace_splitter.height() - 210, 210])
 
     def _applied_plan(self):
         asset = self.selected_asset()
@@ -1435,7 +1745,15 @@ class MainWindow(QMainWindow):
         asset = self.selected_asset()
         result = view.encoded
         self.estimate_title.setText(tr("적용된 결과"))
-        self.metric_label.setText(human_bytes(view.size))
+        before_bytes = (
+            sum(item.size_bytes for item in view.plan[0])
+            if view.plan[2]
+            else asset.size_bytes
+        )
+        delta = delta_label(before_bytes, view.size)
+        self.metric_label.setText(
+            f"{human_bytes(view.size)} ({delta})" if delta else human_bytes(view.size)
+        )
         facts = []
         if asset.print_layout and not view.plan[2]:
             facts.append(self._paper_label(asset.print_layout))
@@ -1460,7 +1778,10 @@ class MainWindow(QMainWindow):
         self.estimate_note.setText(result.warnings[0] if result.warnings else "")
         self.estimate_note.setToolTip("\n".join(result.warnings))
         if not view.plan[2]:
-            self.table.item(self.assets.index(asset), 4).setText(human_bytes(view.size))
+            cell_text = f"{human_bytes(view.size)} ({delta})" if delta else human_bytes(view.size)
+            self.table.blockSignals(True)
+            self.table.item(self.assets.index(asset), 4).setText(cell_text)
+            self.table.blockSignals(False)
 
     def _set_preview_mode(self, mode, *, refresh=True):
         self.preview_mode = mode
@@ -1645,13 +1966,17 @@ class MainWindow(QMainWindow):
             or self._applied_plan()
             or self.sampler
             or self.operation.currentIndex() != 0
-            or self.mode.currentData() != "size"
+            or self.mode.currentData() not in {"size", "quality", "dpi"}
             or self.measured_revision == self.revision
             or not self.sample_cache.get(asset)
         ):
             return
+        try:
+            settings = self.settings()
+        except CompressionError:
+            return
         self.sampler = SampleEstimator(
-            self.revision, asset, self.settings(), self.sample_cache[asset], self
+            self.revision, asset, settings, self.sample_cache[asset], self
         )
         self.sampler.ready.connect(self._sample_ready)
         self.sampler.finished.connect(self._sample_finished)
@@ -1659,8 +1984,18 @@ class MainWindow(QMainWindow):
 
     def _sample_ready(self, revision, dpi, size, note):
         if revision == self.revision and self.measured_revision != revision and not self.estimator:
-            self.metric_label.setText(tr("약 {0:.0f} DPI", dpi) if dpi else tr("DPI 분석 필요"))
-            self.estimate_detail.setText(tr("{0} · 약 {1}", note, human_bytes(size)))
+            asset = self.selected_asset()
+            delta = delta_label(asset.size_bytes, size) if asset else ""
+            suffix = f" ({delta})" if delta else ""
+            if self.mode.currentData() == "quality" and asset and not asset.is_pdf:
+                settings = self.settings()
+                fmt = select_format(asset, settings).upper()
+                tw, th = self._quality_target_pixels(asset, settings)
+                self.metric_label.setText(tr("약 {0}{1}", human_bytes(size), suffix))
+                self.estimate_detail.setText(f"{fmt} · {tw:,} × {th:,} px · {note}")
+            else:
+                self.metric_label.setText(tr("약 {0:.0f} DPI", dpi) if dpi else tr("DPI 분석 필요"))
+                self.estimate_detail.setText(tr("{0} · 약 {1}{2}", note, human_bytes(size), suffix))
 
     def _sample_finished(self):
         revision = self.sampler.revision
@@ -1759,7 +2094,24 @@ class MainWindow(QMainWindow):
             and round(result.dpi_x) != round(result.dpi_y)
         ):
             dpi = f"{result.dpi_x:.0f}–{result.dpi_y:.0f} DPI"
-        self.metric_label.setText(dpi)
+        selected = self.selected_asset()
+        before_bytes = (
+            self.total_bytes
+            if self.operation.currentIndex() == 1
+            else selected.size_bytes
+            if selected
+            else 0
+        )
+        delta = delta_label(before_bytes, size_bytes)
+        delta_suffix = f" ({delta})" if delta else ""
+        if (
+            self.mode.currentData() == "quality"
+            and self.operation.currentIndex() == 0
+            and result.extension != ".pdf"
+        ):
+            self.metric_label.setText(f"{human_bytes(size_bytes)}{delta_suffix}")
+        else:
+            self.metric_label.setText(dpi)
         cap = (
             tr(" · 목표 용량 충족")
             if self.mode.currentData() == "size" and result.target_met
@@ -1767,14 +2119,21 @@ class MainWindow(QMainWindow):
         )
         if not result.target_met:
             cap = tr(" · 목표 용량 미달 — 저장 안 함")
+        dims = f" · {result.width:,} × {result.height:,} px" if result.width and result.height else ""
         self.estimate_detail.setText(
-            tr("시험 압축: {0}{1}\n{2}", human_bytes(size_bytes), cap, result.details)
+            tr(
+                "시험 압축: {0}{1}{2}\n{3}",
+                human_bytes(size_bytes) + delta_suffix,
+                dims,
+                cap,
+                result.details,
+            )
         )
         scope = (
             tr(" · 전체 페이지")
-            if self.selected_asset()
-            and not self.selected_asset().is_pdf
-            and self.selected_asset().frames > 1
+            if selected
+            and not selected.is_pdf
+            and selected.frames > 1
             and self.operation.currentIndex() == 0
             else ""
         )
@@ -1783,10 +2142,12 @@ class MainWindow(QMainWindow):
         if self.operation.currentIndex() == 0:
             row = self.table.currentRow()
             if row >= 0:
-                self.table.item(row, 4).setText(human_bytes(size_bytes))
+                self.table.blockSignals(True)
+                self.table.item(row, 4).setText(f"{human_bytes(size_bytes)}{delta_suffix}")
                 self.table.item(row, 5).setText(
                     tr("계산 완료") if result.target_met else tr("용량 미달")
                 )
+                self.table.blockSignals(False)
 
     def _estimate_failed(self, revision: int, message: str):
         if revision == self.revision:
@@ -1842,7 +2203,7 @@ class MainWindow(QMainWindow):
                 self._record("파일 추가" if self.history else "원본")
             self._settings_changed()
 
-    def _asset_loaded(self, asset: Asset):
+    def _asset_loaded(self, asset: Asset, *, checked: bool = True):
         sender = self.sender()
         if (
             self.closing
@@ -1853,6 +2214,7 @@ class MainWindow(QMainWindow):
         self.assets.append(asset)
         self.asset_paths.add(asset.path)
         self.total_bytes += asset.size_bytes
+        self.table.blockSignals(True)
         row = self.table.rowCount()
         self.table.insertRow(row)
         size = (
@@ -1871,8 +2233,14 @@ class MainWindow(QMainWindow):
             (asset.path.name, human_bytes(asset.size_bytes), size, dpi, "—", status)
         ):
             item = QTableWidgetItem(value)
+            if column == 0:
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(
+                    Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+                )
             item.setToolTip(str(asset.path) if column == 0 else value)
             self.table.setItem(row, column, item)
+        self.table.blockSignals(False)
         self._queue_changed()
         if len(self.assets) == 1:
             self.table.selectRow(0)
@@ -1887,15 +2255,13 @@ class MainWindow(QMainWindow):
         self.files_button.setVisible(bool(self.assets))
         self.add_files.setVisible(bool(self.assets))
         self.settings_card.setVisible(bool(self.assets or self.history))
-        self.select_all.setVisible(len(self.assets) > 1)
-        self.total.setText(
-            tr("{0}개 항목 · {1}", len(self.assets), human_bytes(self.total_bytes))
-            if self.assets
-            else tr("항목 없음")
-        )
+        multi = len(self.assets) > 1
+        self.select_all.setVisible(multi)
+        self.deselect_all.setVisible(multi)
+        self.rename_batch.setVisible(multi)
         for button in (self.up, self.down, self.remove):
             button.setEnabled(bool(self.assets))
-        self.export_button.setEnabled(self._can_export())
+        self._update_batch_controls()
 
     def _remove(self):
         rows = sorted({item.row() for item in self.table.selectedItems()}, reverse=True)
@@ -1904,10 +2270,13 @@ class MainWindow(QMainWindow):
         self._record("원본")
         self.table.blockSignals(True)
         for row in rows:
-            self.total_bytes -= self.assets[row].size_bytes
-            self.asset_paths.discard(self.assets[row].path)
-            self.preview_cache.pop(self.assets[row], None)
-            self.pdf_reports.pop(self.assets[row], None)
+            asset = self.assets[row]
+            original = asset.original()
+            self.total_bytes -= asset.size_bytes
+            self.asset_paths.discard(asset.path)
+            self.preview_cache.pop(original, None)
+            self.sample_cache.pop(original, None)
+            self.pdf_reports.pop(original, None)
             del self.assets[row]
             self.table.removeRow(row)
         self.table.blockSignals(False)
@@ -1961,11 +2330,13 @@ class MainWindow(QMainWindow):
         self.format.setCurrentIndex(0)
         self.pdf_style.setCurrentIndex(0)
         self.strip_metadata.setChecked(False)
+        self.rename_batch.setChecked(False)
         self.reference.setValue(300)
         self.print_width.setValue(0)
         self.advanced_toggle.setChecked(False)
         self.preset.setCurrentIndex(2)
         self._preset_changed()
+        self._quality_level_changed("medium")
         self.status.setText(tr("파일을 추가하세요"))
 
     def _clear(self):
@@ -2008,13 +2379,25 @@ class MainWindow(QMainWindow):
     def _export_assets(self):
         if self.merge_settings:
             return list(self.assets)
+        pool = (
+            [self.assets[row] for row in self._checked_rows()]
+            if len(self.assets) > 1
+            else list(self.assets)
+        )
         return [
-            asset for asset in self.assets
+            asset for asset in pool
             if asset.compression or asset.print_layout or asset.edits.active
         ]
 
     def _can_export(self):
-        return not self.exporter and not self.loaders and bool(self._export_assets())
+        if self.exporter or self.loaders or not self.assets:
+            return False
+        operation = self.operation.currentIndex()
+        if operation == 0:
+            return bool(self._target_rows()) or bool(self._export_assets())
+        if operation == 1:
+            return True
+        return bool(self._export_assets())
 
     @staticmethod
     def _export_stem(asset):
@@ -2073,10 +2456,39 @@ class MainWindow(QMainWindow):
     def _export(self):
         if not self._can_export():
             return
-        assets = self._export_assets()
+        operation = self.operation.currentIndex()
+        pending_apply = False
+        settings = self.merge_settings
+        try:
+            if operation == 1 and not settings:
+                current = self.settings()
+                for item in self.assets:
+                    validate_workflow(item, current)
+                pending_apply = True
+                settings = current
+                assets = list(self.assets)
+            elif operation == 0 and not settings:
+                rows = self._target_rows()
+                current = self.settings()
+                existing = {self.assets[row].compression for row in rows}
+                if rows and (
+                    existing == {None} or (len(existing) == 1 and next(iter(existing)) != current)
+                ):
+                    for row in rows:
+                        validate_workflow(self.assets[row], current)
+                    pending_apply = True
+                    assets = [replace(self.assets[row], compression=current) for row in rows]
+                else:
+                    assets = self._export_assets()
+            else:
+                assets = self._export_assets()
+        except CompressionError as exc:
+            QMessageBox.warning(self, tr("설정 확인"), str(exc))
+            return
+        if not assets:
+            return
         asset = assets[0]
         folder = self.output_folder or asset.path.parent
-        settings = self.merge_settings
         name = None
         stems = None
         destination = None
@@ -2088,9 +2500,10 @@ class MainWindow(QMainWindow):
                 if not chosen:
                     return
                 folder = Path(chosen)
-                stems = self._batch_names(assets)
-                if stems is None:
-                    return
+                if self.rename_batch.isChecked():
+                    stems = self._batch_names(assets)
+                    if stems is None:
+                        return
             else:
                 if settings:
                     extension, suggestion, title = ".pdf", "merged.pdf", tr("병합 PDF 저장")
@@ -2129,6 +2542,11 @@ class MainWindow(QMainWindow):
         except (CompressionError, OSError) as exc:
             QMessageBox.warning(self, tr("설정 확인"), str(exc))
             return
+        if pending_apply:
+            if not self._apply(switch_preview=False):
+                return
+            assets = self._export_assets()
+            settings = self.merge_settings
         self.output_folder = folder
         self.revision += 1
         self.debounce.stop()
@@ -2168,12 +2586,9 @@ class MainWindow(QMainWindow):
             self.sampler.cancel.set()
         for widget in (self.settings_card, self.queue_card, self.canvas_panel, self.add_files, self.add_folder):
             widget.setEnabled(not active)
-        self.export_button.setEnabled(not active and self._can_export())
-        self.export_action.setEnabled(self.export_button.isEnabled())
-        self.reset_action.setEnabled(not active and bool(self.assets))
-        self.new_job.setEnabled(not active and bool(self.assets))
+        self.reset_action.setEnabled(not active and bool(self.assets or self.history))
+        self.new_job.setEnabled(not active and bool(self.assets or self.history))
         self.preferences_button.setEnabled(not active)
-        self.apply_button.setEnabled(not active and bool(self.assets))
         self.cancel_button.setEnabled(active)
         self.cancel_button.setVisible(active)
         self.progress.setVisible(active)
@@ -2183,6 +2598,12 @@ class MainWindow(QMainWindow):
         self.print_button.setEnabled(
             not active and bool(asset and (asset.is_pdf or asset.frames == 1))
         )
+        if active:
+            self.apply_button.setEnabled(False)
+            self.export_button.setEnabled(False)
+            self.export_action.setEnabled(False)
+        else:
+            self._update_batch_controls()
 
     def _progress(self, index, total, name):
         self.progress.setRange(0, total)
@@ -2193,15 +2614,24 @@ class MainWindow(QMainWindow):
         self.show_log.show()
         self.last_saved_folder = result.output.parent
         self.open_folder.show()
+        delta = delta_label(result.before_bytes, result.after_bytes)
+        suffix = f" ({delta})" if delta else ""
         self.log.appendPlainText(
-            tr("저장: {0} · {1}", result.output.name, human_bytes(result.after_bytes))
+            tr("저장: {0} · {1}{2}", result.output.name, human_bytes(result.after_bytes), suffix)
         )
         for warning in result.warnings:
             self.log.appendPlainText(f"  {warning}")
-        for row, asset in enumerate(self.assets):
-            if asset.path == result.source:
-                self.table.item(row, 4).setText(human_bytes(result.after_bytes))
+        self.table.blockSignals(True)
+        if self.merge_settings:
+            for row in range(len(self.assets)):
+                self.table.item(row, 4).setText(f"{human_bytes(result.after_bytes)}{suffix}")
                 self.table.item(row, 5).setText(tr("저장 완료"))
+        else:
+            for row, asset in enumerate(self.assets):
+                if asset.path == result.source:
+                    self.table.item(row, 4).setText(f"{human_bytes(result.after_bytes)}{suffix}")
+                    self.table.item(row, 5).setText(tr("저장 완료"))
+        self.table.blockSignals(False)
 
     def _log_error(self, message):
         self.show_log.show()

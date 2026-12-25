@@ -223,3 +223,52 @@ def test_direct_pdf_embedding_preserves_alpha_icc_and_page_geometry(tmp_path):
         assert image.read_bytes() == source.convert("RGB").tobytes()
         assert image.SMask.read_bytes() == source.getchannel("A").tobytes()
         assert image.ColorSpace[1].read_bytes() == profile
+
+
+def test_pdf_quality_mode_caps_embedded_image_edge(photo, tmp_path):
+    path = make_pdf(tmp_path / "big.pdf", photo.resize((1800, 1200)))
+    result = compress_pdf(path, Settings(mode="quality", max_edge=900, quality=80))
+    assert "Publication text 123" in text_content(result.data)
+    with pikepdf.Pdf.open(io.BytesIO(result.data)) as pdf:
+        image = pdf.pages[0].Resources.XObject.Im0
+        assert (int(image.Width), int(image.Height)) == (900, 600)
+
+
+def test_pdf_size_mode_does_not_collapse_photo_with_high_dpi_protected_outlier():
+    photo = Image.effect_noise((1200, 800), 60).convert("RGB")
+    icon = Image.new("RGB", (100, 100), (200, 40, 40))
+    mask = Image.new("L", (100, 100), 128)
+    with pikepdf.Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(400, 400))
+        im_photo = pdf.make_stream(photo.tobytes())
+        im_photo.Type, im_photo.Subtype = Name.XObject, Name.Image
+        im_photo.Width, im_photo.Height, im_photo.BitsPerComponent = 1200, 800, 8
+        im_photo.ColorSpace = Name.DeviceRGB
+
+        im_icon = pdf.make_stream(icon.tobytes())
+        im_icon.Type, im_icon.Subtype = Name.XObject, Name.Image
+        im_icon.Width, im_icon.Height, im_icon.BitsPerComponent = 100, 100, 8
+        im_icon.ColorSpace = Name.DeviceRGB
+        sm = pdf.make_stream(mask.tobytes())
+        sm.Type, sm.Subtype = Name.XObject, Name.Image
+        sm.Width, sm.Height, sm.BitsPerComponent = 100, 100, 8
+        sm.ColorSpace = Name.DeviceGray
+        sm.Matte = [0, 0, 0]
+        im_icon.SMask = sm
+
+        page.Resources = Dictionary(XObject=Dictionary(ImPhoto=im_photo, ImIcon=im_icon))
+        page.Contents = pdf.make_stream(
+            b"q 288 0 0 192 20 20 cm /ImPhoto Do Q q 0.72 0 0 0.72 5 5 cm /ImIcon Do Q"
+        )
+        buf = io.BytesIO()
+        pdf.save(buf)
+        src = buf.getvalue()
+
+    full = compress_pdf(src, Settings(mode="original", quality=85, min_quality=85))
+    cap = int(full.size_bytes * 0.75)
+    result = compress_pdf(src, Settings(mode="size", max_bytes=cap, min_quality=85))
+    assert result.target_met and result.size_bytes <= cap
+    assert result.size_bytes >= cap * 0.80
+    with pikepdf.Pdf.open(io.BytesIO(result.data)) as out:
+        ph = out.pages[0].Resources.XObject.ImPhoto
+        assert int(ph.Width) >= 800 and int(ph.Height) >= 500

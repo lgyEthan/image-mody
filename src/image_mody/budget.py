@@ -36,9 +36,22 @@ def fit_scale(candidate, full: Encoded, limit: int, minimum: float) -> tuple[Enc
             if trial.size_bytes >= limit * ENOUGH or high - low <= minimum:
                 break
         else:
+            stalled = trial.size_bytes >= high_bytes * 0.995 and best is None
             high, high_bytes = scale, trial.size_bytes
             if high - low <= minimum:
                 break
+            if stalled and high > minimum * 2:
+                # Shrinking scale barely reduced bytes (e.g. an outlier high-DPI
+                # image in a PDF). Jump down to reach the dominant images.
+                jump = max(minimum, high * 0.35)
+                probe = candidate(jump)
+                if probe.size_bytes <= limit:
+                    best, best_scale = probe, jump
+                    low, low_bytes = jump, probe.size_bytes
+                    if probe.size_bytes >= limit * ENOUGH:
+                        break
+                else:
+                    high, high_bytes = jump, probe.size_bytes
     if best is None:
         best, best_scale = candidate(minimum), minimum
         best.target_met = best.size_bytes <= limit
