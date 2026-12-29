@@ -22,12 +22,13 @@
 
 ### 데스크톱 실행 파일
 
-기기에 맞는 버전을 받으세요. 설치할 Python은 필요 없습니다. [Windows x64 1.0.8](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.8) · [Mac Apple silicon 1.0.7](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.7) · [변경 기록](../CHANGELOG.md)
+기기에 맞는 Image Mody 1.0.8을 받으세요. Python 설치는 필요 없습니다. [Mac Apple silicon](https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-macOS-arm64.dmg) · [Mac Intel](https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-macOS-Intel.dmg) · [Windows x64](https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-Windows-x64.zip) · [변경 기록](../CHANGELOG.md)
 
 | 플랫폼 | 다운로드 / 실행 파일 | 기준 |
 |---|---|---|
 | Windows x64 | `…Windows-x64.zip` → `Image Mody/Image Mody.exe` | Windows 10/11 x64, CI는 Windows Server 2025 |
 | Mac Apple silicon | `…macOS-arm64.dmg` → `Image Mody.app` | macOS 15 이상, arm64 |
+| Mac Intel | `…macOS-Intel.dmg` → `Image Mody.app` | macOS 15 이상, x86_64 |
 
 Mac에서 DMG를 열고 **Image Mody.app**을 같은 창의 **Applications**에 드래그하세요. 복사가 끝나면 응용 프로그램 폴더에서 앱을 엽니다. DMG와 앱은 모두 Apple 공증을 받았습니다. Windows에서는 ZIP 전체를 풀고 폴더 안의 라이브러리를 함께 유지하세요. Windows 실행 파일은 미서명 상태입니다.
 
@@ -39,7 +40,14 @@ Apple Developer 계정으로 서명·공증한 배포본을 만드는 절차는 
 
 Python **3.12 이상**을 사용합니다. 의존성 버전은 `pyproject.toml`에 고정되어 있습니다.
 
-Intel Mac에서 소스로 설치할 때는 pikepdf의 네이티브 빌드를 위해 먼저 `brew install qpdf`를 실행합니다. 완성된 앱에는 필요한 라이브러리를 포함하므로 실행 사용자에게 Homebrew를 요구하지 않습니다.
+Intel Mac에서 소스로 실행할 때는 Python 의존성을 설치하기 전에 아래 명령으로 qpdf를 준비합니다. 배포용 DMG에는 이 라이브러리가 포함되어 있습니다.
+
+```bash
+export QPDF_SOURCE_TREE="$PWD/build/intel-qpdf"
+export QPDF_BUILD_LIBDIR="$QPDF_SOURCE_TREE/lib"
+export MACOSX_DEPLOYMENT_TARGET=15.0
+bash scripts/prepare_intel_qpdf.sh "$QPDF_SOURCE_TREE"
+```
 
 ```bash
 python -m venv .venv

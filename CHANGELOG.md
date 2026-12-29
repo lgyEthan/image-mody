@@ -2,6 +2,7 @@
 
 ## 1.0.8 — 2026-12-29
 
+- 12월 30일에 Apple silicon과 Intel Mac용 1.0.8 DMG를 추가했습니다. 두 버전 모두 macOS 15 이상에서 실행됩니다.
 - Windows x64 배포 ZIP과 내부 앱을 최신 Microsoft Defender 정의로 검사한 뒤 업로드합니다.
 - Windows 실행 파일을 다시 빌드하고 ZIP에서 풀어 실행하는 자체 검사와 GitHub 빌드 출처 검증을 수행합니다.
 
