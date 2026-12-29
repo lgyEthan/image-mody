@@ -46,6 +46,21 @@ jobs:
         run: python scripts/check_privacy.py --history
       - name: Test
         run: python -m pytest -q
+      - name: Enable Defender on the Windows build runner
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableArchiveScanning $false -DisableIOAVProtection $false
+          # The hosted image excludes its entire system and work drives by default.
+          $driveRoots = @(
+            [IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE)
+            [IO.Path]::GetPathRoot($env:RUNNER_TEMP)
+          ) | Select-Object -Unique
+          foreach ($drive in $driveRoots) {
+            if ((Get-MpPreference).ExclusionPath -contains $drive) {
+              Remove-MpPreference -ExclusionPath $drive
+            }
+          }
       - name: Freeze, verify bundled codecs, and package
         run: python scripts/build.py
       - name: Verify the Windows download
@@ -54,6 +69,7 @@ jobs:
         run: |
           $zip = Get-Item 'dist/Image-Mody-v*-Windows-x64.zip'
           $unpacked = Join-Path $env:RUNNER_TEMP 'windows-download'
+          .\scripts\check_windows_defender.ps1 -Archive $zip.FullName -AppDirectory 'dist/Image Mody'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpacked
           $exe = Get-Item (Join-Path $unpacked 'Image Mody/Image Mody.exe')
           $version = python -c "from image_mody import __version__; print(__version__)"
