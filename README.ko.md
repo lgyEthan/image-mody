@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <strong>Image Mody 1.0.7 다운로드</strong><br>
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.7/Image-Mody-v1.0.7-macOS-arm64.dmg">Mac (Apple silicon)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.7/Image-Mody-v1.0.7-Windows-x64.zip">Windows (x64)</a>
+  <strong>Image Mody 다운로드</strong><br>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.7/Image-Mody-v1.0.7-macOS-arm64.dmg">Mac 1.0.7 (Apple silicon)</a> ·
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-Windows-x64.zip">Windows 1.0.8 (x64)</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 - **Mac (Apple silicon, macOS 15 이상)** — DMG를 열고 **Image Mody.app**을 같은 창의 **Applications**로 드래그하세요. 복사가 끝나면 공용 응용 프로그램 폴더에서 앱을 엽니다. DMG와 앱 모두 Apple 공증을 받았습니다.
 - **Windows 10 또는 11 (x64)** — ZIP 전체를 풀고 `Image Mody` 폴더 안의 `Image Mody.exe`를 여세요. 실행 파일은 미서명 상태입니다.
 
-체크섬, Windows 빌드 검증 방법, 외부 라이브러리의 소스 코드는 [릴리스 안내](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.7)에서 확인할 수 있습니다.
+릴리스 안내에서 체크섬, Windows 빌드 검증 방법과 외부 라이브러리 소스를 확인할 수 있습니다. [Windows 1.0.8](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.8) · [macOS 1.0.7](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.7)
 
 영어로 사용하려면 **언어 / Language → English**를 선택하세요. 같은 메뉴에서 **한국어**로 돌아갈 수 있으며 선택한 언어는 다음 실행에도 적용됩니다.
 

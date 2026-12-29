@@ -22,7 +22,7 @@
 
 ### 데스크톱 실행 파일
 
-[최신 버전 다운로드](https://github.com/lgyEthan/image-mody/releases/latest)에서 기기에 맞는 파일을 받으세요. 설치할 Python은 필요 없습니다. 변경 사항은 [변경 기록](../CHANGELOG.md)에 정리합니다.
+기기에 맞는 버전을 받으세요. 설치할 Python은 필요 없습니다. [Windows x64 1.0.8](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.8) · [Mac Apple silicon 1.0.7](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.7) · [변경 기록](../CHANGELOG.md)
 
 | 플랫폼 | 다운로드 / 실행 파일 | 기준 |
 |---|---|---|
