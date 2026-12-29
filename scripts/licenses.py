@@ -108,6 +108,7 @@ def main():
                 output.write(destination / filename, filename)
             for path in [
                 *ROOT.glob("scripts/*.py"),
+                *ROOT.glob("scripts/*.ps1"),
                 *ROOT.glob("packaging/*.toml"),
                 *ROOT.glob("packaging/*.spec"),
                 ROOT / "requirements-build.txt",

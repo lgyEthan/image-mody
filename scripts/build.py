@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -27,7 +28,19 @@ def main() -> None:
         "--codesign-identity",
         help="macOS Developer ID Application certificate's full name or SHA-1 fingerprint",
     )
+    parser.add_argument(
+        "--windows-signing-thumbprint",
+        help="build a Windows release using the specified code-signing certificate in the user store",
+    )
     args = parser.parse_args()
+    if args.windows_signing_thumbprint:
+        if sys.platform != "win32":
+            parser.error("Authenticode signing is only available on Windows")
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", args.windows_signing_thumbprint):
+            parser.error("Provide the 40-digit thumbprint of the Windows code-signing certificate")
+        signtool = shutil.which("signtool.exe")
+        if signtool is None:
+            parser.error("Use a Windows SDK Developer Command Prompt with SignTool in PATH")
     identity = None
     if args.codesign_identity:
         if sys.platform != "darwin":
@@ -135,6 +148,24 @@ def main() -> None:
             patch << 16,
         ):
             raise RuntimeError("Windows executable version does not match the application")
+        if args.windows_signing_thumbprint:
+            subprocess.run(
+                [
+                    signtool,
+                    "sign",
+                    "/sha1",
+                    args.windows_signing_thumbprint,
+                    "/fd",
+                    "SHA256",
+                    "/tr",
+                    "http://timestamp.digicert.com",
+                    "/td",
+                    "SHA256",
+                    str(binary),
+                ],
+                check=True,
+            )
+            subprocess.run([signtool, "verify", "/pa", "/tw", str(binary)], check=True)
     report = ROOT / "build" / "self-test.txt"
     (ROOT / "build" / "self-test.json").unlink(missing_ok=True)
     check_env = dict(env, QT_QPA_PLATFORM="offscreen")
@@ -165,9 +196,9 @@ def main() -> None:
         platform.machine(), platform.machine()
     )
     name = f"Image-Mody-v{version}-{system}-{machine}"
-    if identity:
-        # A valid signature alone is not Apple notarization.
+    if identity or args.windows_signing_thumbprint:
         name += "-signed"
+    archive = ROOT / "dist" / f"{name}.zip"
     if sys.platform == "darwin":
         subprocess.run(
             [
@@ -181,9 +212,28 @@ def main() -> None:
             ],
             check=True,
         )
+    elif args.windows_signing_thumbprint:
+        with tempfile.TemporaryDirectory(dir=archive.parent) as staging:
+            staged_archive = Path(
+                shutil.make_archive(str(Path(staging) / name), "zip", ROOT / "dist", "Image Mody")
+            )
+            subprocess.run(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-File",
+                    str(ROOT / "scripts" / "check_windows_defender.ps1"),
+                    "-Archive",
+                    str(staged_archive),
+                    "-AppDirectory",
+                    str(bundle),
+                ],
+                check=True,
+            )
+            staged_archive.replace(archive)
     else:
-        shutil.make_archive(str(ROOT / "dist" / name), "zip", ROOT / "dist", "Image Mody")
-    archive = ROOT / "dist" / f"{name}.zip"
+        shutil.make_archive(str(archive.with_suffix("")), "zip", ROOT / "dist", "Image Mody")
     with archive.open("rb") as file:
         checksum = hashlib.file_digest(file, "sha256").hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{checksum}  {archive.name}\n", encoding="utf-8")

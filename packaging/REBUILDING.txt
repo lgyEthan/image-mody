@@ -33,6 +33,16 @@ Do not modify your only installed copy; work on a separate copy of the app.
    folder together. Local rebuilding places the modified libraries into the
    executable's Python archive or its external library directories as needed.
 
+To build a signed Windows ZIP, use an elevated Windows SDK Developer Command
+Prompt on a machine with Defender active and the publisher's trusted code-signing
+certificate available in the current user's certificate store. Run:
+   python scripts/build.py --windows-signing-thumbprint <certificate-thumbprint>
+The build signs the app executable, verifies the timestamped Authenticode
+signature, and scans the final ZIP and its app directory with updated Microsoft
+Defender definitions before writing the release checksum. The ZIP name ends in
+Windows-x64-signed.zip. Check that the exact release ZIP downloads, extracts and
+launches on a standard Windows client with Defender active before publishing it.
+
 For an ABI-compatible shared-library replacement in an existing Mac copy, the
 libraries are under Image Mody.app/Contents/Frameworks. After replacing them, an
 ad-hoc signature can be applied to your copy with:
