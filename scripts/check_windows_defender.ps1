@@ -17,6 +17,7 @@ if ($packageFile.PSIsContainer -or -not $app.PSIsContainer -or -not (Test-Path -
 
 $status = Get-MpComputerStatus
 if (-not $status.AntivirusEnabled -or -not $status.RealTimeProtectionEnabled -or $status.AMRunningMode -ne 'Normal') {
+    Write-Host "Defender mode: $($status.AMRunningMode), antivirus: $($status.AntivirusEnabled), real-time protection: $($status.RealTimeProtectionEnabled)"
     throw 'Microsoft Defender Antivirus must be active with real-time protection enabled.'
 }
 Update-MpSignature -UpdateSource MMPC

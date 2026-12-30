@@ -36,7 +36,7 @@ if ($process.ExitCode -ne 0) {
 }
 
 $compiler = Join-Path $compilerDir 'ISCC.exe'
-& $compiler "/DAppSource=$source" "/O$output" 'packaging\windows-installer.iss'
+& $compiler /Q "/DAppSource=$source" "/O$output" 'packaging\windows-installer.iss'
 $setup = Join-Path $output "$name-Setup.exe"
 $hash = (Get-FileHash -LiteralPath $setup).Hash
 .\scripts\check_windows_defender.ps1 -Package $setup -AppDirectory $source
