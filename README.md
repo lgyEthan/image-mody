@@ -13,7 +13,7 @@
   <strong>Download Image Mody 1.0.8</strong><br>
   <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-macOS-arm64.dmg">Mac (Apple silicon)</a> ·
   <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-macOS-Intel.dmg">Mac (Intel)</a> ·
-  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-Windows-x64.zip">Windows (x64)</a>
+  <a href="https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-Windows-x64-Setup.exe">Windows (x64)</a>
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 ## Install
 
 - **Mac (Apple silicon / Intel, macOS 15 or later)** — Open the DMG and drag **Image Mody.app** to **Applications** in the same window. Open the copied app from Applications. Both the disk image and app are notarized.
-- **Windows 10 or 11 (x64)** — Extract the entire ZIP and open `Image Mody.exe` inside the `Image Mody` folder. The executable is unsigned.
+- **Windows 10 or 11 (x64)** — Open the unsigned installer and follow the prompts. Then open Image Mody from the Start menu. For portable use, extract the entire [ZIP](https://github.com/lgyEthan/image-mody/releases/download/v1.0.8/Image-Mody-v1.0.8-Windows-x64.zip) and open `Image Mody.exe`.
 
 The release notes include checksums, Windows build verification, and third-party source code. [Image Mody 1.0.8](https://github.com/lgyEthan/image-mody/releases/tag/v1.0.8)
 
