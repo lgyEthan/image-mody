@@ -1,17 +1,18 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [string] $Archive,
+    [Alias('Archive')]
+    [string] $Package,
     [Parameter(Mandatory)]
     [string] $AppDirectory
 )
 
 $ErrorActionPreference = 'Stop'
-$zip = Get-Item -LiteralPath $Archive
+$packageFile = Get-Item -LiteralPath $Package
 $app = Get-Item -LiteralPath $AppDirectory
 $exe = Join-Path $app.FullName 'Image Mody.exe'
-if ($zip.PSIsContainer -or -not $app.PSIsContainer -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) {
-    throw 'Provide the final Windows ZIP and its application directory.'
+if ($packageFile.PSIsContainer -or -not $app.PSIsContainer -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    throw 'Provide the final Windows package and its application directory.'
 }
 
 $status = Get-MpComputerStatus
@@ -33,8 +34,8 @@ if (-not $scanner) {
     throw 'Could not find Microsoft Defender MpCmdRun.exe.'
 }
 
-$hash = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash
-foreach ($target in @($zip, $app)) {
+$hash = (Get-FileHash -LiteralPath $packageFile.FullName -Algorithm SHA256).Hash
+foreach ($target in @($packageFile, $app)) {
     # Custom scan with reporting only so a detection makes the scan fail even
     # if it would otherwise be remediated. Real-time protection stays enabled.
     & $scanner -Scan -ScanType 3 -File $target.FullName -DisableRemediation
@@ -42,7 +43,7 @@ foreach ($target in @($zip, $app)) {
         throw "Microsoft Defender scan failed or found a threat in $($target.Name) (exit $LASTEXITCODE)."
     }
 }
-if ((Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash -ne $hash) {
-    throw 'The Windows ZIP changed during verification.'
+if ((Get-FileHash -LiteralPath $packageFile.FullName -Algorithm SHA256).Hash -ne $hash) {
+    throw 'The Windows package changed during verification.'
 }
-Write-Host "Microsoft Defender scan passed for ZIP SHA-256 $hash and unpacked application."
+Write-Host "Microsoft Defender scan passed for package SHA-256 $hash and application directory."

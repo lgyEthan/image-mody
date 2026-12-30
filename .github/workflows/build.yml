@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      windows_installer_1_0_8:
+        description: Build an installer from the published Windows 1.0.8 ZIP
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ concurrency:
 
 jobs:
   desktop:
+    if: ${{ !inputs.windows_installer_1_0_8 }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,18 +68,7 @@ jobs:
       - name: Enable Defender on the Windows build runner
         if: runner.os == 'Windows'
         shell: powershell
-        run: |
-          Set-MpPreference -DisableRealtimeMonitoring $false -DisableArchiveScanning $false -DisableIOAVProtection $false
-          # The hosted image excludes its entire system and work drives by default.
-          $driveRoots = @(
-            [IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE)
-            [IO.Path]::GetPathRoot($env:RUNNER_TEMP)
-          ) | Select-Object -Unique
-          foreach ($drive in $driveRoots) {
-            if ((Get-MpPreference).ExclusionPath -contains $drive) {
-              Remove-MpPreference -ExclusionPath $drive
-            }
-          }
+        run: .\scripts\enable_windows_defender.ps1
       - name: Freeze, verify bundled codecs, and package
         run: python scripts/build.py
       - name: Verify the Windows download
@@ -137,3 +132,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh attestation verify dist/*-Windows-x64.zip --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
+
+  windows-installer:
+    name: Package the Windows 1.0.8 installer
+    if: inputs.windows_installer_1_0_8
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Enable Defender on the Windows build runner
+        shell: powershell
+        run: .\scripts\enable_windows_defender.ps1
+      - name: Package and verify the installed app
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QT_QPA_PLATFORM: offscreen
+        run: .\scripts\build_windows_installer.ps1
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/Image-Mody-v1.0.8-Windows-x64-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Image-Mody-v1.0.8-Windows-x64-Setup
+          path: |
+            dist/Image-Mody-v1.0.8-Windows-x64-Setup.exe
+            dist/Image-Mody-v1.0.8-Windows-x64-Setup.exe.sha256
+          if-no-files-found: error
