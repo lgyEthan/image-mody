@@ -20,9 +20,26 @@ if (-not $status.AntivirusEnabled -or -not $status.RealTimeProtectionEnabled -or
     Write-Host "Defender mode: $($status.AMRunningMode), antivirus: $($status.AntivirusEnabled), real-time protection: $($status.RealTimeProtectionEnabled)"
     throw 'Microsoft Defender Antivirus must be active with real-time protection enabled.'
 }
-Update-MpSignature -UpdateSource MMPC
+# The Defender service can restart while refreshing the platform on a new
+# runner. Use native Windows PowerShell for the Defender cmdlet and retry
+# the update if the service is briefly unavailable.
+$updateCommand = '$ErrorActionPreference = "Stop"; Update-MpSignature -UpdateSource MMPC'
+$PSNativeCommandUseErrorActionPreference = $false
+for ($attempt = 1; $attempt -le 4; $attempt++) {
+    & powershell.exe -NoProfile -NonInteractive -Command $updateCommand
+    if ($LASTEXITCODE -eq 0) {
+        break
+    }
+    if ($attempt -eq 4) {
+        throw 'Could not refresh Microsoft Defender Antivirus definitions.'
+    }
+    Start-Sleep -Seconds 12
+}
 $status = Get-MpComputerStatus
 Write-Host "Defender engine $($status.AMEngineVersion), definitions $($status.AntivirusSignatureVersion)"
+if (-not $status.AntivirusEnabled -or -not $status.RealTimeProtectionEnabled -or $status.AMRunningMode -ne 'Normal') {
+    throw 'Microsoft Defender Antivirus is inactive after the signature update.'
+}
 if ($status.DefenderSignaturesOutOfDate) {
     throw 'Microsoft Defender Antivirus definitions are out of date.'
 }
